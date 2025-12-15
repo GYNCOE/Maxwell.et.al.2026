@@ -8,6 +8,9 @@ Functions to support the ConsensusClusterPlus analyses and generation of the vol
 
 ## 01- Figure 1A
 ## 02- Figure 2B
+
+Stacked cluster of the CART groups in panel A by mutations per log transformed megabase (Mb), substitution frequency, mutations in common genes or hallmark copy number (CN), homologous recombination deficiency summary (HRD-sum) signature, and histology.
+
 ## 03- Figure 3A
 
 Copy number signatures by chromosome in 274 patients with stage I-III high-risk endometrial cancer.
