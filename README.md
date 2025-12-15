@@ -3,7 +3,8 @@
 Code supporting the manuscript: Re-Defining High Risk Endometrial Cancer and Identification of Innovative Biomarkers Associated with Prognosis, Maxwell et al, 2025.
 
 ## 00- Functions
-    - Functions to support the ConsensusClusterPlus analyses and generation of the volcano plots. Note that outputs for ConsensusClusterPlus will write to the working directory by default.
+
+Functions to support the ConsensusClusterPlus analyses and generation of the volcano plots. Note that outputs for ConsensusClusterPlus will write to the working directory by default.
 
 ## 01- Figure 1A
 ## 02- Figure 2B
