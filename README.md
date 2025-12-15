@@ -9,6 +9,9 @@ Functions to support the ConsensusClusterPlus analyses and generation of the vol
 ## 01- Figure 1A
 ## 02- Figure 2B
 ## 03- Figure 3A
+
+Copy number signatures by chromosome in 274 patients with stage I-III high-risk endometrial cancer.
+
 ## 04- Figure 4A
 
 Hierarchical cluster analysis of the global tumor proteome using 1,312 proteins representing the top 25% by median absolute deviation (MAD) quantified across the 274 patients with high-risk endometrial cancer (EC) by histologic subtype with ConsensusClusterPlus clusters.
