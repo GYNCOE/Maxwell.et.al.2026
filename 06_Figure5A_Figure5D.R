@@ -76,7 +76,7 @@ PFS_EEC274Meta <- S2 %>%
   filter(Sample_ID %in% colnames(Endo274PFS_EEC)) %>%
   as.data.frame() %>%
   `rownames<-`(.[,"Sample_ID"]) %>%
-  dplyr::select(EEC_PFS_Cluster)
+  dplyr::select(EEC_PFS_Cluster) #using an identical metadata line to show it matches the published supplemental data
   #dplyr::select(pfstat) %>%
   #dplyr::rename("PFS Status" = "pfstat")
 
@@ -135,7 +135,7 @@ PFS_USC274Meta <- S2 %>%
   `rownames<-`(.[,"Sample_ID"]) %>%
   #dplyr::select(pfstat) %>%
   #dplyr::rename("PFS Status" = pfstat) %>%
-  dplyr::select(USC_PFS_Cluster) %>%
+  dplyr::select(USC_PFS_Cluster) %>% #using an identical metadata line to show it matches the published supplemental data
   as.data.frame()
 
 #Check that data and metadata are ordered the same
