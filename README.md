@@ -7,6 +7,9 @@ Code supporting the manuscript: Re-Defining High Risk Endometrial Cancer and Ide
 Functions to support the ConsensusClusterPlus analyses and generation of the volcano plots. Note that outputs for ConsensusClusterPlus will write to the working directory by default.
 
 ## 01- Figure 1A
+
+Stacked features of the TCGA Molecular Subtypes of Endometrial Carcinoma by mutations per log transformed megabase (Mb), substitution frequency, mutations in common genes, i.e. DNA Polymerase Epsilon (POLE) Exonuclease Domain Mutations (EDM), Phosphatase and TENsin homolog detected on chromosome 10 (PTEN), tumor protein p53 (TP53), and histology.
+
 ## 02- Figure 2B
 
 Stacked cluster of the CART groups in panel A by mutations per log transformed megabase (Mb), substitution frequency, mutations in common genes or hallmark copy number (CN), homologous recombination deficiency summary (HRD-sum) signature, and histology.
