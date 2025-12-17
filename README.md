@@ -6,7 +6,7 @@ Code has been organized into folders by language supporting clinical data analys
 
 ## SAS
 
-Find code supporting clinical data analysis, survival analysis, risk association, etc.
+Find code supporting analysis for KM plots and statistics across Figures 1-5, Supplemental Figures 1-2, and generation of Table 1.
 
 ## R
 
