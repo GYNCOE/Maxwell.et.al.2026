@@ -6,7 +6,7 @@ Code has been organized into folders by language supporting clinical data analys
 
 ## SAS
 
-Find code supporting analysis for KM plots and statistics across Figures 1-5, Supplemental Figures 1-2, and generation of Table 1.
+Find code supporting analysis of clinical data for the n274 cohort and development of the PROTECT 1.0 signature.
 
 ## R
 

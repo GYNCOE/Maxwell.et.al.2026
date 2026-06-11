@@ -1,0 +1,1115 @@
+  
+/**************************************************************************
+* PROJECT: ENDOSEQ-274 Clinical Analysis 
+* PURPOSE:
+*   Generate tables and figures for the ENDOSEQ-274 high-risk
+*   endometrial cancer clinical analysis. 
+* PRIMARY OUTCOMES:
+*   1. EC-specific death
+*   2. Disease progression 
+* METHODS:
+*   - Cumulative incidence function (CIF) plots
+*   - Fine-Gray competing-risk models for EC-specific death
+*   - Cox proportional hazards models for disease progression 
+**************************************************************************/
+
+
+options nodate nonumber;
+
+/**************************************************************************
+* PART I. Macro Definitions
+**************************************************************************/
+
+/*************************************************************************************/
+/*** Develop a SAS Macro for CIF Plot for EC-Specific Death or Disease Progression ***/
+
+%macro CIF_plot(
+    data=,
+    time=,
+    status=,
+    eventcode=,
+    group=,
+    ylab=,
+    figtitle=,
+    outprefix=
+);
+ 
+    ods select none;
+    ods output CIFPlot=&outprefix._cif;
+
+    proc lifetest data=&data plots=cif timelist=(60 120);
+        time &time*&status(0) / eventcode=&eventcode;
+        strata &group;
+    run;
+    ods select all;
+
+     
+    data &outprefix._cif;
+        set &outprefix._cif;
+        GroupLabel = strip(Stratum);   /* uses formatted stratum */
+    run;
+
+    proc sort data=&outprefix._cif;
+        by GroupLabel time;
+    run;
+
+     
+    ods select none;
+    ods output SurvivalPlot=&outprefix._risk;
+
+    proc lifetest data=&data plots=survival(atrisk=0 to 120 by 12 outside);
+        time &time*&status(0);
+        strata &group;
+    run;
+    ods select all;
+
+    data &outprefix._risk;
+        set &outprefix._risk;
+        where not missing(tatrisk);
+        GroupLabel = strip(Stratum);
+        keep GroupLabel tatrisk atrisk;
+    run;
+
+     
+    data &outprefix._plot;
+        set &outprefix._cif &outprefix._risk;
+    run;
+
+     
+    ods graphics / reset width=900 height=700 attrpriority=none;
+
+    proc sgplot data=&outprefix._plot noborder;
+        styleattrs
+            datacontrastcolors=(Red Black VIG Purple VIOY Blue)
+            datalinepatterns=(solid);
+
+        xaxis values=(0 to 120 by 12)
+              valueattrs=(weight=bold size=12)
+              label='Months'
+              labelattrs=(weight=bold size=12);
+
+        yaxis values=(0 to 1 by 0.2)
+              valueattrs=(weight=bold size=12)
+              label="&ylab"
+              labelattrs=(weight=bold size=12);
+
+        step x=time y=CIF / group=GroupLabel grouporder=data
+             name='CIF' lineattrs=(thickness=2);
+
+        xaxistable atrisk /
+            x=tatrisk
+            class=GroupLabel
+            title="Number at Risk"
+            labelattrs=(weight=bold size=10)
+            titleattrs=(weight=bold size=10)
+            valueattrs=(weight=bold size=9);
+
+        keylegend 'CIF' /
+            title=' '
+            location=inside
+            position=topleft
+          across=1
+            noborder
+            valueattrs=(weight=bold size=11);
+    run;
+
+%mend;
+
+/**************************************************************************
+* PART II. Analysis Dataset Preparation
+**************************************************************************/
+libname endoseq 'F:\ENDO2509\Data';
+
+data EndoSeq202509;
+set endoseq.endoseq202509;
+
+if TCGA4 = 1 then TCGAgrp = "POLEmut";
+else if TCGA4 = 2 then TCGAgrp = "MSI";
+else if TCGA4 = 3 then TCGAgrp = "CNL";
+else if TCGA4 = 4 then TCGAgrp = "CNH";
+
+run;
+
+data EndoSeq202509_1F;
+set EndoSeq202509;
+if CNH='TRUE' then CNV='HIGH';
+else if CNL='TRUE' then CNV='LOW';
+else CNV=' ';
+run;
+
+proc freq data=EndoSeq202509_1F;
+tables CNV/missing;
+run;
+
+data EndoSeq202509EEC EndoSeq202509USC;
+set EndoSeq202509;
+if Hisgrp=1 then output EndoSeq202509EEC;
+else if Hisgrp=2 then output EndoSeq202509USC;
+run;
+
+
+
+/**************************************************************************
+* PART III. Main Figures and Primary Outcome Analyses
+**************************************************************************/
+
+/**************************************************************************
+* Figures 1-5
+**************************************************************************/
+
+/*************************************************************/
+/*** Figure 1B: EC-Specific Death by TCGA Molecular Subtype ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=TCGAgrp,
+    ylab=EC-Specific Death,
+    figtitle=Figure 1B,
+    outprefix=Fig1B
+);
+
+
+/*** Estimated 5-Year and 10-Year EC-Specific Death Rates ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata TCGAgrp;    
+run;
+ 
+/*** Univariate Analysis ***/
+
+proc phreg data=EndoSeq202509;
+class TCGAgrp (ref='CNH');
+model Survtime*ECSS(0) = TCGAgrp/eventcode(FG)=1 rl;     
+run;
+
+/*** Multivariate Analysis ***/  
+proc phreg data=EndoSeq202509;
+class Racegrp (ref='1') Hisgrp (ref='1') Stgrp4 (ref='1') Bmigrp3 (ref='1') NCCNg (ref='1') TCGAgrp (ref='CNH'); 
+model Survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg TCGAgrp/eventcode(FG)=1 rl;
+age=age/5;
+run;
+
+
+
+/****************************************************************/
+/*** Figure 1C: Disease Progression by TCGA Molecular Subtype ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=TCGAgrp,
+    ylab=Disease Progression,
+    figtitle=Figure 1C,
+    outprefix=Fig1C
+);
+
+
+/*** Estimated 5-Year and 10-Year EC-Specific Death Rates ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata TCGAgrp;    
+run;
+ 
+/*** Univariate Analysis ***/
+proc phreg data=EndoSeq202509;
+class TCGAgrp (ref='CNH');
+model PFStime*PFStatus(0) = TCGAgrp/ties=efron rl;     
+run;
+
+/*** Multivariate Analysis ***/  
+proc phreg data=EndoSeq202509;
+class Racegrp (ref='1') Hisgrp (ref='1') Stgrp4 (ref='1') Bmigrp3 (ref='1') NCCNg (ref='1') TCGAgrp (ref='CNH'); 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg TCGAgrp/ties=efron rl;
+age=age/5;
+run;
+
+ 
+
+/************************************************************/
+/*** Figure 1D: EC-Specific Death by TP53 Mutation Status ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=TP53abn,
+    ylab=EC-Specific Death,
+    figtitle=Figure 1D,
+    outprefix=Fig1D
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata TP53abn;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class TP53abn (ref='WILDTYPE');
+model Survtime*ECSS(0) = TP53abn /eventcode(FG)=1 rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') TP53abn (ref='WILDTYPE') ; 
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg TP53abn/eventcode(FG)=1 rl;
+age=age/5; 
+run;
+ 
+
+/**************************************************************/
+/*** Figure 1E: Disease Progression by TP53 Mutation Status ***/
+
+ 
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=TP53abn,
+    ylab=Disease Progression,
+    figtitle=Figure 1E,
+    outprefix=Fig1E
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata TP53abn;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class TP53abn (ref='WILDTYPE');
+model PFStime*PFStatus(0) = TP53abn /ties=efron rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') TP53abn (ref='WILDTYPE') ; 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg TP53abn/ties=efron rl;
+age=age/5; 
+run;
+ 
+ 
+
+/*********************************************************************************/
+/*** FIGURE 1F: Agreement between Copy-Number-Alteration (CNV) and TP53 Status ***/
+
+
+/* CNV agreement dataset prepared in PART II. */
+
+
+/*** Kappa Coefficient and McNemar Test ***/
+proc freq data=EndoSeq202509_1F;
+tables  CNV*TP53abn/agree;
+where CNV~=' ';
+run;
+
+
+/**************************************************************/
+/*** Figure 2C: EC-Specific Death by CART Group ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=CART_GRP2,
+    ylab=EC-Specific Death,
+    figtitle=Figure 2C,
+    outprefix=Fig2C
+);
+
+
+/*** Estimated 5-Year and 10-Year EC-Specific Death Rates ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata CART_GRP2;    
+run;
+
+/*** Fine-Gray Model Analysis ***/
+
+
+/*** Check the PH by testing time-dependent interaction ***/
+proc phreg data=EndoSeq202509;
+  class   CART_GRP2 (ref='GRP1');
+  model Survtime*ECSS(0) =  CART_GRP2|Log_Time
+        / eventcode(FG)=1;
+        Log_Time = log(Survtime + 0.1);      
+run;
+
+/*********************************************************/
+proc phreg data=EndoSeq202509;
+   class CART_GRP2 (ref='GRP1');
+   model survtime*ECSS(0) = CART_GRP2 /eventcode(FG)=1 rl;     
+run;
+   
+
+/****************************************************************/
+/*** Figure 2D: Disease Progression by CART-Group ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=CART_GRP2,
+    ylab=Disease Progression,
+    figtitle=Figure 2D,
+    outprefix=Fig2D
+);
+
+
+/*** Estimated 5-Year and 10-Year Disease Progression Rates ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata CART_GRP2;    
+run;
+
+/*** Cox Model Analysis ***/
+
+/*** Check the PH ***/
+/*** by testing time-dependent interaction ***/
+proc phreg data=EndoSeq202509;
+  class   CART_GRP2 (ref='GRP1');
+  model PFStime*PFStatus(0) =  CART_GRP2|Log_Time
+        /ties=efron;
+        Log_Time = log(PFStime + 0.1);      
+run;
+
+/*** by Schoenfeld residualâ€“based test ***/
+proc phreg data=EndoSeq202509 zph;
+   class CART_GRP2 (ref='GRP1');
+   model PFStime*PFStatus(0) = CART_GRP2 /ties=efron;     
+run;
+
+/***************************/
+proc phreg data=EndoSeq202509;
+   class CART_GRP2 (ref='GRP1');
+   model PFStime* PFStatus(0) = CART_GRP2 /ties=efron rl;     
+run;
+ 
+
+/***************************************************/
+/*** Figure 3B: EC-Specific Death by CNV Cluster ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=CNClustering6,
+    ylab=EC-Specific Death,
+    figtitle=Figure 3B,
+    outprefix=Fig3B
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata CNClustering6;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class CNClustering6 (ref='1');
+model Survtime*ECSS(0) = CNClustering6 /eventcode(FG)=1 rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') CNClustering6 (ref='1') ; 
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg CNClustering6/eventcode(FG)=1 rl;
+age=age/5; 
+run;
+ 
+
+/*****************************************************/
+/*** Figure 3C: Disease Progression by CNV Cluster ***/
+
+ 
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=CNClustering6,
+    ylab=Disease Progression,
+    figtitle=Figure 3C,
+    outprefix=Fig3C
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata CNClustering6;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class CNClustering6 (ref='1');
+model PFStime*PFStatus(0) = CNClustering6 /ties=efron rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') CNClustering6 (ref='1') ; 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg CNClustering6/ties=efron rl;
+age=age/5; 
+run;
+ 
+ 
+/**************************************************/
+/*** Figure 4B: EC-Specific Death by PC Cluster ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=Cluster,
+    ylab=EC-Specific Death,
+    figtitle=Figure 4B,
+    outprefix=Fig4B
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class Cluster (ref='1');
+model Survtime*ECSS(0) = Cluster /eventcode(FG)=1 rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Cluster (ref='1') ; 
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg Cluster/eventcode(FG)=1 rl;
+age=age/5; 
+run;
+ 
+
+/****************************************************/
+/*** Figure 4C: Disease Progression by PC Cluster ***/
+
+ 
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=Cluster,
+    ylab=Disease Progression,
+    figtitle=Figure 4C,
+    outprefix=Fig4C
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509;
+class Cluster (ref='1');
+model PFStime*PFStatus(0) = Cluster /ties=efron rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509;
+class racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Cluster (ref='1') ; 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg Cluster/ties=efron rl;
+age=age/5; 
+run;
+ 
+ 
+
+
+/**************************************************/
+/**************************************************/
+
+/* Histology-specific datasets prepared in PART II. */
+
+
+
+/*** Figure 5B: EC-Specific Death by PC Cluster in HG-EEC ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509EEC,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=Consensus_Cluster,
+    ylab=EC-Specific Death,
+    figtitle=Figure 5B,
+    outprefix=Fig5B
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509EEC plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata Consensus_Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509EEC;
+class Consensus_Cluster (ref='Cluster 1');
+model Survtime*ECSS(0) = Consensus_Cluster/eventcode(FG)=1 rl;     
+run;
+ 
+/*********************************************************/ 
+proc phreg data=EndoSeq202509EEC;
+class racegrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Consensus_Cluster (ref='Cluster 1') ; 
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Stgrp4 NCCNg Consensus_Cluster/eventcode(FG)=1 rl;
+age=age/5; 
+run;
+ 
+
+/**************************************************************/
+/*** Figure 5C: Disease Progression by PC Cluster in HG-EEC ***/
+
+ 
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509EEC,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=Consensus_Cluster,
+    ylab=Disease Progression,
+    figtitle=Figure 5C,
+    outprefix=Fig5C
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509EEC plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Consensus_Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509EEC;
+class Consensus_Cluster (ref='Cluster 1');
+model PFStime*PFStatus(0) = Consensus_Cluster /ties=efron rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509EEC;
+class racegrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Consensus_Cluster (ref='Cluster 1') ; 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Stgrp4 NCCNg Consensus_Cluster/ties=efron rl;
+age=age/5; 
+run;
+ 
+ 
+
+/*** Figure 5E: EC-Specific Death by PC Cluster in USC ***/
+
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509USC,
+    time=Survtime,
+    status=ECSS,
+    eventcode=1,
+    group=Consensus_Cluster,
+    ylab=EC-Specific Death,
+    figtitle=Figure 5E,
+    outprefix=Fig5E
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509USC plots=CIF timelist=(60 120);
+time Survtime*ECSS(0)/eventcode=1; 
+strata Consensus_Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509USC;
+class Consensus_Cluster (ref='Cluster 1');
+model Survtime*ECSS(0) = Consensus_Cluster/eventcode(FG)=1 rl;     
+run;
+ 
+/*********************************************************/ 
+proc phreg data=EndoSeq202509USC;
+class racegrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Consensus_Cluster (ref='Cluster 1') ; 
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Stgrp4 NCCNg Consensus_Cluster/eventcode(FG)=1 rl;
+age=age/5; 
+run;
+ 
+
+/***********************************************************/
+/*** Figure 5F: Disease Progression by PC Cluster in USC ***/
+
+ 
+/*** CIF Plot ***/
+
+%CIF_plot(
+    data=EndoSeq202509USC,
+    time=PFStime,
+    status=PFStatus,
+    eventcode=1,
+    group=Consensus_Cluster,
+    ylab=Disease Progression,
+    figtitle=Figure 5F,
+    outprefix=Fig5F
+);
+
+ 
+/***********************************************************/
+proc lifetest data=EndoSeq202509USC plots=CIF timelist=(60 120);
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Consensus_Cluster;    
+run;
+
+/**********************************************************/
+proc phreg data=EndoSeq202509USC;
+class Consensus_Cluster (ref='Cluster 1');
+model PFStime*PFStatus(0) = Consensus_Cluster /ties=efron rl;     
+run;
+
+/*********************************************************/ 
+proc phreg data=EndoSeq202509USC;
+class racegrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') NCCNg (ref='1') Consensus_Cluster (ref='Cluster 1') ; 
+model PFStime*PFStatus(0) = Age Racegrp BMIgrp3 Stgrp4 NCCNg Consensus_Cluster/ties=efron rl;
+age=age/5; 
+run;
+ 
+
+
+ 
+
+/**************************************************************************
+* PART IV. Main Table
+**************************************************************************/
+
+/**************************************************************************
+* Table 1. Patient Characteristics for 274 High-Risk EC Patients
+**************************************************************************/
+
+proc means data=EndoSeq202509 n mean std median p25 p75 min max;
+var age BMI;  
+run;
+  
+proc freq data=EndoSeq202509;
+tables  Agrp4 racegrp BMIgrp3 HISgrp FIGO2009_Stage Stgrp4 Adjgrp NCCNg  
+        PFStat ECSS OStat;  
+
+run;
+
+
+/*********************************************************************/  
+/*** Median Follow-up Time ***/
+proc lifetest data=EndoSeq202509;
+time Survtime*OStat(1); 
+
+run;
+ 
+
+/**********************************************************************/
+/*** Concordant/Discordant Adjuvant Treatments by NCCN-Guideline ***/
+proc freq data=EndoSeq202509;
+tables  Adjgrp*NCCNg;  
+run;
+
+ 
+
+ 
+
+
+/**************************************************************************
+* PART V. Supplementary Figure S1
+**************************************************************************/
+
+
+/*** Figure 1 S-1A: Disease Progression and EC-Specific Death for 274 High-Risk EC ***/
+
+data FigS1;
+set EndoSeq202509;
+Group=1; Time=pfstime; Event=PFStatus; output;                  /** Disease Progression **/
+Group=2; Time=Survtime; Event=ECSS; output;                     /** EC-Specific Death ****/
+run;
+
+ 
+/****************************************************************/ 
+ods select none;
+ods output cifplot=cif_S1A; 
+proc lifetest data=FigS1 plots=CIF timelist=(60 120);
+time Time*Event(0)/eventcode=1; 
+strata Group;    
+run;
+ods select all;
+
+  
+data cif_S1A;
+set cif_S1A;  
+ 
+length GroupLabel $20;
+
+if Stratumnum = 1 then GroupLabel = "Progression";
+else if Stratumnum = 2 then GroupLabel = "EC-Death"; 
+
+run;
+ 
+proc sort data=CIF_S1A; by descending GroupLabel time; run;
+
+
+ods select none;
+ods output SurvivalPlot=SurvivalPlotData;
+proc lifetest data=FigS1 plots=survival(atrisk=0 to 120 by 12 outside);
+time Time*Event(0);
+strata Group;     
+run;
+ods select all;
+
+
+data RiskTable_S1A;
+set SurvivalPlotData;
+where not missing(tatrisk);            
+ 
+length GroupLabel $20;
+
+if Stratumnum = 1 then GroupLabel = "Progression";
+else if Stratumnum = 2 then GroupLabel = "EC-Death"; 
+
+keep GroupLabel tatrisk atrisk;
+
+run;
+
+data CIF_All_S1A;
+set CIF_S1A RiskTable_S1A;
+run;
+  
+
+ods graphics / reset width=900 height=600 attrpriority=none;
+proc sgplot data=CIF_All_S1A noborder;
+     
+    styleattrs datacontrastcolors=(Red Blue)
+               datalinepatterns=(solid solid);
+    
+    xaxis values=(0 to 120 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=12 color=black);
+    yaxis values=(0 to 0.6 by 0.2) valueattrs=(weight=bold size=12 color=black) label='Cumulative Incidence of Event' labelattrs=(weight=bold size=12 color=black);
+
+    /* CIF curves (no censor marks) */
+    step x=time y=CIF / group=GroupLabel grouporder=data
+         name='CIF' lineattrs=(thickness=2); 
+
+    /* Risk table under the plot (reused from KM) */
+    xaxistable atrisk /
+        x=tatrisk
+        class=GroupLabel         
+        labelattrs=(weight=bold size=10)
+        valueattrs=(weight=bold size=9 color=black)
+        title="Number at Risk"
+        titleattrs=(weight=bold size=10);
+
+    /* Legend (lines only) */
+    keylegend 'CIF' / title=' ' location=inside position=topleft across=1 noborder valueattrs=(weight=bold size=11 color=black);
+run;
+
+ 
+/*** Estimates of 5-Year and 10-Year EC-Death Rates/Disease Progression Rates ***/
+proc lifetest data=FigS1 plots=CIF timelist=(60 120);
+time Time* Event(0)/eventcode=1; 
+strata Group;    
+run;
+
+
+/*** Figure S-1B: Multivariate Analysis of Baseline Clinical Factors with EC-Death/Disease Progression ***/
+
+ 
+/*** Multivariate Analysis of Baseline Clinical Factors with EC-Death  ***/ 
+proc freq data=EndoSeq202509;
+tables ECSS ECstat;
+run;
+
+/*** Multivariate Analysis of Baseline Clinical Factors with EC-Death  ***/ 
+proc phreg data=EndoSeq202509 zph;
+class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
+model survtime*ECStat(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /ties=efron rl;
+age=age/5;
+
+strata inst; 
+
+run;
+
+proc phreg data=EndoSeq202509;
+class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
+model survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /eventcode(FG)=1 rl;
+age=age/5;
+
+strata inst; 
+
+run;
+
+/*** Multivariate Analysis of Baseline Clinical Factors with Disease Progression ***/ 
+proc phreg data=EndoSeq202509 zph;
+class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
+model pfstime*pfstatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /ties=efron rl;
+age=age/5;
+
+strata inst; 
+
+run;
+
+ 
+/**************************************************************************
+* PART VI. Supplementary Figure S2
+* Five-Year Disease Progression by Baseline Clinical Factors
+**************************************************************************/
+
+
+/*** Figure S-2A: Disease Progression by Age Group ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Agrp4;    
+run;
+
+
+ods output cifplot=cifS2A; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+   time PFStime*PFStatus(0)/eventcode=1; 
+   strata Agrp4;    
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2A;
+set cifS2A;   
+if stratumNum=1 then y1=cif;  
+else if stratumNum=2 then y2=cif; 
+else if stratumNum=3 then y3=cif;  
+else if stratumNum=4 then y4=cif; 
+run;
+
+proc sgplot data=cifS2A; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
+step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
+step x=time y=y4/ lineattrs=(thickness=2 pattern=1 color=Black); 
+ 
+
+label y1='<50 Years' y2='50-59 Years' y3='60-69 Years' y4='>=70 Years'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+
+/*** Figure S-2B: Disease Progression by Race ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Racegrp;    
+run;
+
+ods output cifplot=cifS2B; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Racegrp;    
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2B;
+set cifS2B;   
+if stratumNum=1 then y1=cif;  
+else if stratumNum=2 then y2=cif;  
+run;
+
+proc sgplot data=cifS2B; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Blue); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Red);  
+
+label y1='White' y2='Black'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+/*** Figure S-2C: Disease Progression by BMI Group ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata BMIgrp3;    
+where BMIgrp3<9;
+run;
+
+ods output cifplot=cifS2C; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+   time PFStime*PFStatus(0)/eventcode=1; 
+   strata BMIgrp3;  
+   where BMIgrp3<9;
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2C;
+set cifS2C;   
+if stratumNum=1 then y1=cif;  
+else if stratumNum=2 then y2=cif; 
+else if stratumNum=3 then y3=cif;  
+run;
+
+proc sgplot data=cifS2C; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
+step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
+ 
+label y1='BMI <30' y2='BMI 30-39' y3='BMI >=40'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+
+/*** Figure S-2D: Disease Progression by Histology ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata HISgrp;    
+run;
+
+
+ods output cifplot=cifS2D; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata HISgrp;    
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2D;
+set cifS2D;   
+if stratumNum=1 then y1=cif;  
+else if stratumNum=2 then y2=cif; 
+else if stratumNum=3 then y3=cif;  
+else if stratumNum=4 then y4=cif; 
+run;
+
+proc sgplot data=cifS2D; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
+step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
+step x=time y=y4/ lineattrs=(thickness=2 pattern=1 color=Black); 
+ 
+
+label y1='HG-EEC' y2='USC' y3='UCCC' y4='MEC'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+/*** Figure S-2E: Disease Progression by Stage ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata Stgrp4;    
+run;
+
+
+ods output cifplot=cifS2E; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+   time PFStime*PFStatus(0)/eventcode=1; 
+   strata Stgrp4;    
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2E;
+set cifS2E;   
+if stratumNum=1 then y1=cif;  
+else if stratumNum=2 then y2=cif; 
+else if stratumNum=3 then y3=cif;  
+run;
+
+proc sgplot data=cifS2E; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
+step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
+
+label y1='Stage I' y2='Stage II' y3='Stage III'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+/*** Figure S-2F: Disease Progression by NCCN-Guideline Compliance ***/
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+time PFStime*PFStatus(0)/eventcode=1; 
+strata NCCNg;    
+run;
+
+ods output cifplot=cifS2F; 
+proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
+   time PFStime*PFStatus(0)/eventcode=1; 
+   strata NCCNg;    
+run;
+  
+ods graphics /reset width=600 height=500;
+
+data cifS2F;
+set cifS2F;   
+if stratumNum=2 then y1=cif;                      /** Concordant **/  
+else if stratumNum=1 then y2=cif;                 /** Discordant **/
+run;
+
+proc sgplot data=cifS2F; 
+xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
+yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
+                
+step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Blue); 
+step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Red);  
+
+label y1='Concordant' y2='Discordant'; 
+keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
+run;
+
+
+/************************************************* END OF ANALYSIS *********************************************/
+/***************************************************************************************************************/

@@ -1,0 +1,2342 @@
+/*******************************************************************************/
+/* Project: PROTECT 1.0                                                        */
+/* Development and validation of a proteomic prognostic signature in           */
+/* high-risk endometrial cancer patients with stage I-III disease.             */ 
+/* High-risk histologies include high-grade endometrioid endometrial carcinoma */
+/* (HG-EEC), uterine serous carcinoma (USC), uterine clear cell carcinoma      */
+/* (UCCC), and mixed endometrial carcinoma (MEC).                              */
+/*******************************************************************************/
+
+libname protect 'F:\PROTECT2509\Data';
+ 
+/******************************************************************************
+* PART I: Patient Characteristics of the Study Cohorts
+******************************************************************************/
+
+
+/******************************************************************************
+* Step 1: Load ENDOSEQ-274 Clinical Data  
+******************************************************************************/
+
+data Endoseq274Clin;
+    set protect.Endoseq274_Clinical;
+run;
+
+proc contents data=Endoseq274Clin position;
+run; 
+
+/******************************************************************************
+* Step 2: Randomly Split ENDOSEQ-274 Patients into Training and Testing Sets
+* Purpose:
+*   Randomly assign patients to training and testing cohorts using
+*   a 2:1 ratio while maintaining a balanced distribution of PFS
+*   events through stratified random sampling. 
+* Method:
+*   Simple random sampling stratified by PFS event status using
+*   PROC SURVEYSELECT with a fixed random seed.
+******************************************************************************/
+
+proc sort data=Endoseq274Clin;
+    by PFStatus cid;
+run;
+
+proc surveyselect data=Endoseq274Clin
+                  out=Endoseq274TnT
+                  rate=0.33
+                  seed=123
+                  outall
+                  method=srs;
+    strata PFStatus;
+run;
+
+
+/******************************************************************************
+* Step 3: Create Training and Testing Cohorts 
+* Purpose:
+*   Generate separate datasets for the training and testing cohorts
+*   and retain sample IDs for subsequent linkage with
+*   proteomic data.
+******************************************************************************/
+
+data Train182Clin Test92Clin;
+    set Endoseq274TnT;
+
+    if Selected = 0 then output Train182Clin;      /* Training cohort */
+    else if Selected = 1 then output Test92Clin;   /* Testing cohort */
+run;
+
+proc sort data=Train182Clin;
+    by cid;
+run;
+ 
+proc sort data=Test92Clin;
+    by cid;
+run;
+
+
+/******************************************************************************
+* Step 4: Load ENDOSEQ-73 Validation Cohort 
+******************************************************************************/
+
+data Ev73Clin;
+    set protect.Endoseq73_Clinical;
+run;
+
+
+/******************************************************************************
+* Step 5: Combine Training, Testing, and Validation Cohorts 
+* Purpose:
+*   Create a combined clinical dataset for descriptive analyses and
+*   comparison of baseline patient characteristics. 
+* Cohort Indicator:
+*      Protect = 1 : Training cohort
+*      Protect = 2 : Testing cohort
+*      Protect = 3 : Validation cohort
+******************************************************************************/
+
+data Endoseq347Clin;
+    set Endoseq274TnT Ev73Clin;
+
+    if Selected = 0 then Protect = 1;
+    else if Selected = 1 then Protect = 2;
+    else Protect = 3;
+run;
+
+
+/******************************************************************************
+* Step 6: Table 1 - Patient Characteristics by Cohort  
+******************************************************************************/
+
+proc means data=Endoseq347Clin n mean std median p25 p75 min max;
+    class Protect;
+    var Age;
+run;
+
+proc means data=Endoseq347Clin n mean std median p25 p75 min max;
+    class Protect;
+    var BMI;
+run;
+
+proc freq data=Endoseq347Clin;
+    tables
+        (Inst
+         Agrp3
+         racegrp
+         BMIgrp3
+         HISgrp          
+         figo2009_stage
+         Stgrp4
+         Adjgrp
+         NCCNg
+	    NCCNx
+         PFStatus
+         ECSS
+         OStat) * Protect
+         / nopct norow;
+run;
+
+
+/******************************************************************************
+* Step 7: Estimate Median Follow-Up Duration 
+* Purpose:
+*   Estimate follow-up duration within each cohort using the
+*   reverse Kaplan-Meier method. 
+* Note:
+*   OStat=1 indicates death and OStat=0 indicates censoring.
+*   Deaths are treated as censored observations when estimating
+*   follow-up time.
+******************************************************************************/
+
+proc lifetest data=Endoseq347Clin timelist=60;
+    time Survtime * OStat(1);
+    strata Protect;
+run;
+
+/******************************************************************************
+* Step 8: Compare Progression-Free Survival Across Cohorts  
+******************************************************************************/
+
+proc lifetest data=Endoseq347Clin timelist=60;
+    time PFStime * PFStatus(0);
+    strata Protect;	 
+run;
+
+
+/****************************************************************************** 
+*   Figure 1: Kaplan-Meier curves for progression-free survival by cohort.
+******************************************************************************/
+
+ods graphics on;
+ods output SurvivalPlot=Fig1;
+
+proc lifetest data=Endoseq347Clin notable;
+    time PFStime * PFStatus(0);
+    strata Protect;
+run;
+
+ods graphics / reset width=600 height=600;
+
+data survFig1;
+    set Fig1;
+
+    if StratumNum = 1 then y1 = Survival;
+    else if StratumNum = 2 then y2 = Survival;
+    else if StratumNum = 3 then y3 = Survival;
+run;
+
+proc sgplot data=survFig1;
+
+    xaxis values=(0 to 120 by 12)
+          valueattrs=(weight=bold size=12 color=black)
+          label='Months'
+          labelattrs=(weight=bold size=15 color=black);
+
+    yaxis values=(0 to 1 by 0.2)
+          valueattrs=(weight=bold size=12 color=black)
+          label='PFS Probability'
+          labelattrs=(weight=bold size=15 color=black);
+
+    step x=Time y=y1 /
+         lineattrs=(thickness=2 pattern=1 color=Green);
+
+    step x=Time y=y2 /
+         lineattrs=(thickness=2 pattern=1 color=Blue);
+
+    step x=Time y=y3 /
+         lineattrs=(thickness=2 pattern=1 color=Red);
+
+    label y1='Training'
+          y2='Testing'
+          y3='Validation';
+
+    keylegend /
+        noborder
+        title=' '
+        location=inside
+        position=bottomleft
+        across=1
+        valueattrs=(weight=bold size=12 color=black);
+
+    title;
+
+run;
+
+
+/******************************************************************************
+* PART IIA: Development of the Proteomic Signature in the Training Cohort
+*           (N=182) 
+* Purpose:
+*   Develop a prognostic proteomic signature for progression-free survival
+*   (PFS) using the training cohort.
+* Note:
+*   Signature development was performed in R and included:
+*      - Univariate Cox regression analyses for initial biomarker screening
+*      - Nested cross-validated LASSO Cox regression to pre-assess predictive
+*        performance and identify stable candidate biomarkers
+*      - Assessment of linearity between biomarker expression and outcome
+*      - Final LASSO Cox regression model development 
+*   The final biomarker coefficients derived during model development
+*   were subsequently imported into SAS for independent evaluation in the
+*   training, testing, external validation cohorts.
+******************************************************************************/
+
+/* See R code below */
+
+/***** Start of R analysis *****/
+
+################################################################################
+### PART IIA: Development of a Proteomic-based Prognostic Signature for PFS 
+################################################################################
+
+options(digits = 7)  
+
+
+library(survival)
+library(dplyr)
+library(haven)
+library(RegParallel)
+library("writexl")
+library(ggplot2)
+ 
+ 
+### Clinical datat provided by Clinical Team  
+### Proteomic data provided by Bioinformatics Team   
+
+ 
+# Read clinical and proteomic Training Set (n=182)
+
+training = read_sas("F:/PROTECT2509/Data/endoseq2025t.sas7bdat")
+ 
+# Check the variable position
+# 5249 biomarkers located in 86-5334
+col_positions <- data.frame(
+  Position = seq_along(colnames(training)),
+  Column_Name = colnames(training)
+)
+
+View(col_positions)
+
+
+# Ensure categorical variables (histology and stage)
+cat_vars <- c("HISgrp", "Stgrp4")
+training[cat_vars] <- lapply(training[cat_vars], as.factor)
+
+
+################################################################################
+### STEP 1: Univariate Cox Model to Screen Significant Biomarkers (p<0.01)
+################################################################################
+
+
+# Stratified Cox model by study site 
+step1a <- RegParallel(
+  data = training,
+  formula = 'Surv(PFStime, PFStatus) ~ [*] + strata(inst)',
+  FUN = function(formula, data)
+    coxph(formula = formula,
+          data = data,
+          ties = 'efron',
+          singular.ok = TRUE),
+  FUNtype = 'coxph',
+  variables = colnames(training)[86:5334],
+  blocksize = 5249,
+  cores = 2,
+  nestedParallel = FALSE,
+  conflevel = 95)
+
+#  Univariate analysis results on 5249 Biomarkers
+step1b<- step1a[step1a$Variable==step1a$Term]
+step1b <- step1b %>% arrange(P)
+ 
+
+# Filter for highly significant biomarkers (p < 0.01)
+sig_biomarkers <- step1b %>%
+filter(P < 0.01)
+
+
+# Check the number of significant biomarkers
+cat("Number of Significant Biomarkers (p < 0.01):", nrow(sig_biomarkers), "\n")
+
+# Extract the biomarker names
+selected_biomarker_names <- sig_biomarkers$Variable
+ 
+
+# Extract biomarker data from Training Set
+bio_data <- training[, selected_biomarker_names]
+
+
+# Extract clinical variables
+clinical_data <- training[, -c(86:5334)]
+
+# Combine clinical variables and selected biomarkers for a short training set 
+train25 <- cbind(clinical_data, bio_data)
+
+# Volcano plot for univariate Cox results 
+library(ggplot2)
+library(dplyr)
+
+plot_df <- step1b %>%
+  mutate(
+    Sig = ifelse(
+      P < 0.01,
+      "Highly Significant",
+      "Less Significant"
+    ),
+    neglog10P = -log10(P)
+  )
+p_volcano <- ggplot(
+  plot_df,
+  aes(
+    x = Beta,
+    y = neglog10P,
+    color = Sig
+  )
+) +
+  geom_point(
+    size = 3,
+    alpha = 0.7
+  ) +
+  geom_hline(
+    yintercept = -log10(0.01),
+    linetype = "dashed",
+    linewidth = 0.7,
+    color = "black"
+  ) +
+  scale_color_manual(
+    values = c(
+      "Highly Significant" = "black",
+      "Less Significant" = "grey70"
+    )
+  ) +
+  coord_cartesian(
+    xlim = c(-0.5, 0.5),
+    ylim = c(0, 5.2)
+  ) +
+  scale_x_continuous(
+    breaks = seq(-0.5, 0.5, by = 0.25)
+  ) +
+  scale_y_continuous(
+    breaks = seq(0, 5, by = 1)
+  ) +
+  
+  labs(
+    x = "Log(HR)",
+    y = expression(-log[10](P-value)),
+    color = "black"
+  ) +
+  theme_bw(base_size = 14) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    
+    panel.border = element_rect(
+      color = "black",
+      fill = NA,
+      linewidth = 0.8
+    ),
+    axis.title = element_text(
+      size = 14,
+    ),
+    axis.text = element_text(
+      size = 12,
+      color = "black"
+    ),
+    legend.position = c(0.80, 0.82),
+    legend.background = element_blank(),
+    legend.key = element_blank(),
+    legend.title = element_blank(),
+    legend.text = element_text(size = 11),
+    
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    )
+  )
+
+print(p_volcano)
+
+
+##############################################################################################
+### STEP 2: Nested CV LASSO Cox To Pre-Estimate Model Performance and Select Stable Biomarkers
+##############################################################################################
+
+set.seed(123)
+
+library(glmnet)
+library(survival)
+library(timeROC)
+
+X_raw <- as.matrix(train25[, selected_biomarker_names])
+y <- with(train25, Surv(PFStime, PFStatus))
+
+k_outer <- 10
+fold_id <- sample(rep(1:k_outer, length.out = nrow(X_raw)))
+
+oof_risk <- rep(NA, nrow(X_raw))
+outer_results <- list()
+
+for (i in 1:k_outer) {
+  
+  cat("Outer Fold:", i, "\n")
+  
+  test_idx  <- which(fold_id == i)
+  train_idx <- setdiff(seq_len(nrow(X_raw)), test_idx)
+  
+  X_train_raw <- X_raw[train_idx, , drop = FALSE]
+  X_test_raw  <- X_raw[test_idx, , drop = FALSE]
+  y_train <- y[train_idx]
+  
+  # Scale biomarkers
+  train_mean <- apply(X_train_raw, 2, mean, na.rm = TRUE)
+  train_sd   <- apply(X_train_raw, 2, sd, na.rm = TRUE)
+  train_sd[train_sd == 0 | is.na(train_sd)] <- 1
+  
+  X_train <- scale(X_train_raw, center = train_mean, scale = train_sd)
+  X_test  <- scale(X_test_raw,  center = train_mean, scale = train_sd)
+  
+  # CV for lambda
+  cvfit <- cv.glmnet(
+    x = X_train,
+    y = y_train,
+    family = "cox",
+    alpha = 1,
+    nfolds = 10
+  )
+  
+  # Training model
+  fit <- glmnet(
+    x = X_train,
+    y = y_train,
+    family = "cox",
+    alpha = 1,
+    lambda = cvfit$lambda.min
+  )
+  
+  # Testing risk-score (oof)
+  oof_risk[test_idx] <- as.numeric(
+    predict(fit, newx = X_test, type = "link")
+  )
+  
+  # Selected biomarkers
+  coef_i <- coef(fit)
+  selected_i <- rownames(coef_i)[as.numeric(coef_i) != 0]
+  
+  outer_results[[i]] <- list(
+    selected_features = selected_i,
+    lambda = cvfit$lambda.min
+  )
+}
+
+# Nested-CV 5-year AUC 
+# Prespecified rule: Continue development under AUC >=0.60; Stop under AUC <0.60
+
+auc60 <- timeROC(
+  T = train25$PFStime,
+  delta = train25$PFStatus,
+  marker = oof_risk,
+  cause = 1,
+  weighting = "marginal",
+  times = 60,
+  iid = TRUE
+)
+
+cat("\nNested CV 60-month AUC:",
+    round(auc60$AUC[2], 3), "\n")
+
+ci_auc60 <- confint(auc60, level = 0.95)$CI_AUC
+
+# Convert CI to decimal
+if (max(ci_auc60, na.rm = TRUE) > 1) {
+  ci_auc60 <- ci_auc60 / 100
+}
+
+cat("95% CI:",
+    round(ci_auc60[1, 1], 3),
+    "-",
+    round(ci_auc60[1, 2], 3), "\n")
+
+
+# Feature stability
+# Stable biomarkers: CV selection >=70% 
+
+all_selected <- unlist(
+  lapply(outer_results, function(x) x$selected_features)
+)
+
+feature_freq <- table(all_selected)
+feature_prop <- feature_freq / k_outer
+
+stable_features <- names(feature_prop[feature_prop >= 0.70])
+
+cat("\nNumber of stable features (>=70% folds):",
+    length(stable_features), "\n")
+
+print(stable_features)
+
+
+# Bar chart for stability selection
+stable_freq <- feature_prop[feature_prop >= 0.0] # All significant features
+
+df_stable <- data.frame(
+  Biomarker = names(stable_freq),
+  Frequency = as.numeric(stable_freq)
+)
+
+df_stable$Highlight <- ifelse(df_stable$Frequency >= 0.7, "Selected >=70%", "Other")
+df_stable$Biomarker <- factor(df_stable$Biomarker, levels = df_stable$Biomarker[order(-df_stable$Frequency)])
+
+# Plot
+p_bar <- ggplot(df_stable, aes(x = Biomarker, y = Frequency, fill = Highlight)) +
+  geom_bar(stat = "identity", width = 0.75) +
+  scale_fill_manual(values = c("Selected >=70%" = "steelblue", "Other" = "black"), guide = "none") +
+  scale_y_continuous(
+    limits = c(0, 1),
+    breaks = seq(0, 0.9, by = 0.1)
+  ) +
+  labs(
+    title = " ",
+    x = "Biomarkers",
+    y = "Cross-Validation Selection"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    panel.grid = element_blank(),              # Remove all grid lines
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1, size = 8),
+    axis.text.y = element_text(size = 10),
+    axis.title = element_text(size = 14, face = "bold"),
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    legend.position = "none"                   # Remove legend entirely
+  ) +
+  geom_hline(yintercept = 0.7, linetype = "dashed", color = "blue")
+ 
+print(p_bar)
+
+
+################################################################################
+### STEP 3: Check the Relationship of Each Feature with Log(HR)
+################################################################################
+
+library(rms)
+library(survival)
+
+png("F:/ENDOSEQ/PROTECT/Tmp/logHR_biomarker_linearship.png", 
+    width = 2400, height = 3600, res = 200)
+par(mfrow = c(6, 3), mar = c(4, 4, 2, 1))
+
+for (biom in stable_features) {
+  if (!(biom %in% colnames(train25))) next
+  temp_data <- train25[, c("PFStime", "PFStatus", biom)]
+  temp_data <- temp_data[complete.cases(temp_data), ]
+  if (nrow(temp_data) < 10) next
+  
+  dd <- datadist(temp_data)
+  options(datadist = "dd")
+  
+  try({
+    form <- as.formula(paste("Surv(PFStime, PFStatus) ~ rcs(", biom, ", 4)"))
+    model <- cph(formula = form, data = temp_data, x = TRUE, y = TRUE, surv = TRUE)
+    
+    # Predict log hazard ratio across biomarker values
+    pred_call <- substitute(Predict(model, v), list(v = as.name(biom)))
+    pred <- eval(pred_call)
+    
+    # Plotting 
+    plot(pred[[biom]], pred$yhat,
+         type = "l",
+         lwd = 2,
+         main = biom,
+         xlab = biom,
+         ylab = "log(HR)")
+     
+  }, silent = TRUE)
+}
+
+dev.off()
+
+################################################################################
+### STEP 4: Final LASSO Signature 
+################################################################################
+
+## Remove biomarker with nonlinear relationship by visual check
+stable_features_updated <- setdiff(
+  stable_features,
+  c("O00151")
+)
+
+## Training means and SDs
+train_means <- apply(
+  train25[, stable_features_updated],
+  2,
+  mean,
+  na.rm = TRUE
+)
+
+train_sds <- apply(
+  train25[, stable_features_updated],
+  2,
+  sd,
+  na.rm = TRUE
+)
+ 
+## Standardize biomarkers
+X_stable <- scale(
+  as.matrix(train25[, stable_features_updated]),
+  center = train_means,
+  scale = train_sds
+)
+ 
+## Survival outcome
+y_surv <- with(
+  train25,
+  Surv(PFStime, PFStatus)
+)
+
+## 10-fold CV LASSO Cox  
+set.seed(123)
+
+foldid <- sample(
+  rep(1:10, length.out = nrow(X_stable))
+)
+
+cv_final_stable <- cv.glmnet(
+  x = X_stable,
+  y = y_surv,
+  family = "cox",
+  alpha = 1,
+  foldid = foldid
+)
+
+ 
+## CV Plot selection of optimal lambda  
+par(mar = c(5, 5, 5, 2))
+
+# Extract CV results
+x  <- log(cv_final_stable$lambda)
+y  <- cv_final_stable$cvm
+se <- cv_final_stable$cvsd
+
+# Plot
+plot(
+  x,
+  y,
+  pch = 16,
+  col = "red",
+  xlab = expression(Log(lambda)),
+  ylab = "Partial Likelihood Deviance",
+  ylim = range(y - se, y + se)
+)
+
+# Error bars
+arrows(
+  x0 = x,
+  y0 = y - se,
+  x1 = x,
+  y1 = y + se,
+  angle = 90,
+  code = 3,
+  length = 0.03,
+  col = "grey70"
+)
+
+# Red points
+points(
+  x,
+  y,
+  pch = 16,
+  col = "red"
+)
+
+abline(
+  v = log(cv_final_stable$lambda.min),
+  col = "blue",
+  lty = 2,
+  lwd = 2
+)
+
+abline(
+  v = log(cv_final_stable$lambda.1se),
+  col = "black",
+  lty = 2,
+  lwd = 2
+)
+
+legend(
+  "topleft",
+  legend = c("lambda.min", "lambda.1se"),
+  col = c("blue", "black"),
+  lty = 2,
+  lwd = 2,
+  bty = "n"
+)
+
+idx <- seq(1, length(x), by = 4)
+text(
+  x[idx],
+  par("usr")[4] + 0.03 * diff(par("usr")[3:4]),
+  cv_final_stable$nzero[idx],
+  xpd = NA,
+  cex = 0.9
+)
+
+
+## Final model
+final_model_stable <- glmnet(
+  x = X_stable,
+  y = y_surv,
+  family = "cox",
+  alpha = 1,
+  lambda = cv_final_stable$lambda.min
+)
+
+
+# Extract selected features and standardized coefficients
+final_coefs    <- coef(final_model_stable)
+nonzero_idx    <- which(as.numeric(final_coefs) != 0)
+selected_final <- rownames(final_coefs)[nonzero_idx]
+coef_std       <- as.numeric(final_coefs[nonzero_idx])
+
+# Extract reference distribution metrics
+means_selected <- train_means[selected_final]
+sds_selected <- train_sds[selected_final]
+
+# Calculate standardized scores and cutoff
+X_std_selected <- X_stable[, selected_final, drop = FALSE]
+signature_score_std <- as.numeric(X_std_selected %*% coef_std)
+train_cutoff_std <- median(signature_score_std, na.rm = TRUE)
+
+# Convert coefficients to original scale
+coef_ori <- coef_std / sds_selected
+
+# Calculate original scores and cutoff using raw training data
+X_raw_selected <- as.matrix(train25[, selected_final, drop = FALSE])
+signature_score_ori <- as.numeric(X_raw_selected %*% coef_ori)
+train_cutoff_ori <- median(signature_score_ori, na.rm = TRUE)
+
+# Build the final structured data frame
+signature_df <- data.frame(
+  Biomarker        = selected_final,
+  Train_Mean       = means_selected,
+  Train_SD         = sds_selected,
+  Coef_std         = coef_std,
+  TrainCutoff_std  = train_cutoff_std,
+  Coef_ori         = coef_ori,
+  TrainCutoff_ori  = train_cutoff_ori,
+  stringsAsFactors = FALSE
+)
+
+
+################################################################################
+### Final signature
+################################################################################
+
+print(signature_df)
+
+write.csv(
+  signature_df,
+  file = "F:/ENDOSEQ/PROTECT/Tmp/Signature16.csv",
+  row.names = FALSE
+)
+
+
+
+/***** End of R analysis *****/
+
+
+
+/******************************************************************************
+* PART IIB: Evaluation of the Final Proteomic Signature
+*           in the Training Cohort (N=182) 
+* Purpose:
+*   Evaluate discrimination and prognostic performance of the final
+*   proteomic signature in the development cohort.  
+******************************************************************************/
+
+/******************************************************************************
+* Step 1: Calculate Proteomic Signature Score 
+* Purpose:
+*   Compute the signature score using the fixed biomarker coefficients
+*   derived during signature development. 
+* Output:
+*   Risk_Score
+******************************************************************************/
+
+data train_score;
+set protect.train182;
+
+Risk_Score =
+
+    O75582 * -0.3054230 +
+    P08237 *  0.2396199 +
+    P36952 *  0.1806398 +
+    P43490 *  0.4171204 +
+    Q05519 * -0.6274176 +
+    Q13813 *  0.6033534 +
+    Q5VV41 * -0.1140219 +
+    Q8N4A0 * -0.1693329 +
+    Q8TD43 * -0.1318635 +
+    Q92552 * -0.3964293 +
+    Q96B70 * -0.8610923 +
+    Q9GZT6 * -0.6615652 +
+    Q9GZZ8 * -0.1277380 +
+    Q9UIC8 *  0.2921345 +
+    Q9UJY5 * -0.2652818 +
+    Q9UKL0 * -0.4191733
+;
+
+run;
+
+
+/******************************************************************************
+* Step 2: Define High-Risk and Low-Risk Groups 
+* Purpose:
+*   Dichotomize the continuous signature score using the prespecified
+*   median score from the training cohort. 
+* Note:
+*   The same cutoff is subsequently applied without modification to
+*   the testing and external validation cohorts.
+******************************************************************************/
+
+proc means data=train_score n median p25 p75;
+var Risk_Score;
+run;
+
+data train_score;
+set train_score;
+
+Risk_Grp = (Risk_Score >= 0.1223921);
+
+run;
+
+proc freq data=train_score;
+tables Risk_Grp Stgrp4 HISgrp;
+run;
+
+
+/******************************************************************************
+* Figure 2A: 60-Month Time-Dependent ROC Curves 
+* Purpose:
+*   Compare the discriminatory performance of:
+*      1. Clinical model
+*      2. Proteomic signature model
+*      3. Clinical + proteomic signature model 
+* Method:
+*   IPCW time-dependent ROC analysis at 60 months.
+******************************************************************************/
+
+/*** Clinical Model ***/
+proc phreg data=train_score
+           rocoptions(method=ipcw auc at=60 outroc=roc1);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4;
+run;
+
+
+/*** Proteomic Signature Model ***/
+proc phreg data=train_score
+           rocoptions(method=ipcw auc at=60 outroc=roc2);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Risk_Score;
+run;
+
+
+/*** Clinical + Proteomic Signature Model ***/
+proc phreg data=train_score
+           rocoptions(method=ipcw auc at=60 outroc=roc3);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4 Risk_Score;
+run;
+
+
+/******************************************************************************
+* Prepare ROC Datasets  
+******************************************************************************/
+
+data roc1;
+length label $50;
+set roc1;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical (AUC=0.747)";
+run;
+
+
+data roc2;
+length label $50;
+set roc2;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Signature (AUC=0.865)";
+run;
+
+
+data roc3;
+length label $50;
+set roc3;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical + Signature (AUC=0.891)";
+run;
+
+
+data roc_all;
+set roc1 roc2 roc3;
+run;
+
+
+/******************************************************************************
+* Define Colors for ROC Curves
+******************************************************************************/
+
+data attrmap;
+
+length id $10 value $60 linecolor $20;
+
+id="grp";
+
+value="Clinical (AUC=0.747)";
+linecolor="Blue";
+output;
+
+value="Signature (AUC=0.865)";
+linecolor="DarkGreen";
+output;
+
+value="Clinical + Signature (AUC=0.891)";
+linecolor="Red";
+output;
+
+run;
+
+/******************************************************************************
+* Generate 60-Month Time-Dependent ROC Plot
+******************************************************************************/
+
+ods graphics / reset
+               width=600px
+               height=600px
+               imagename="ROC_60Month"
+               imagefmt=png;
+
+proc sgplot data=roc_all dattrmap=attrmap;
+
+title "60-Month Time-Dependent ROC Curves";
+
+series x=FP y=TP /
+       group=label
+       attrid=grp
+       lineattrs=(thickness=2)
+       name="ROC";
+
+lineparm x=0 y=0 slope=1 /
+         lineattrs=(pattern=shortdash color=gray);
+
+xaxis label="1 - Specificity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+yaxis label="Sensitivity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+keylegend "ROC" /
+          location=inside
+          position=bottomright
+          across=1
+          noborder
+          title=""
+          valueattrs=(weight=bold size=11);
+
+run;
+
+ 
+/******************************************************************************
+* Figure 2B: Kaplan-Meier PFS Curves by Signature Risk Group 
+* Purpose:
+*   Compare progression-free survival between patients classified as
+*   low-risk and high-risk according to the proteomic signature.
+******************************************************************************/
+
+proc lifetest data=train_score timelist=(60);
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+
+ods output SurvivalPlot=Fig2B;
+proc lifetest data=train_score notable;
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+
+ods graphics / reset width=600 height=600;
+data survFig2B;
+set Fig2B;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+
+proc sgplot data=survFig2B;
+
+xaxis values=(0 to 120 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+inset "Log-rank test: p<0.0001" /
+      position=topright
+      textattrs=(weight=bold color=black size=11);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+
+run;
+
+
+/******************************************************************************
+* Supplementary Figures 2A-2L:
+* Kaplan-Meier PFS Curves Within Clinically Relevant Subgroups 
+* Purpose:
+*   Assess consistency of the prognostic effect of the proteomic
+*   signature across clinically relevant patient subsets. 
+* Subgroups:
+*      - Age
+*      - Stage
+*      - Histology
+*      - ProMisE molecular subtype
+******************************************************************************/
+
+ods output SurvivalPlot=Fig20;
+proc lifetest data=train_score notable;
+time PFStime*PFStatus(0);
+strata Risk_Grp; 
+
+/* Age */
+* where Age < 65; 
+* where Age >= 65; 
+
+/* Stage */
+* where Stgrp4 in (1,2); 
+ where Stgrp4 = 3; 
+
+/* Histology */
+* where HISgrp = 1; 
+* where HISgrp = 2; 
+* where HISgrp = 3; 
+* where HISgrp = 4; 
+
+/* ProMisE */
+* where ProMise = 1; 
+* where ProMise = 2; 
+* where ProMise = 3; 
+* where ProMise = 4; 
+
+run;
+
+
+ods graphics / reset width=400 height=400;
+data survFig20;
+set Fig20;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+
+proc sgplot data=survFig20;
+
+xaxis values=(0 to 120 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+
+run;
+
+
+/******************************************************************************
+* Cox Proportional Hazards Regression Analysis (stratified by study site)
+* Purpose:
+*   Evaluate the association between the proteomic signature and PFS
+*   when modeled as: 
+*      1. A continuous variable (per 1-SD increase)
+*      2. A dichotomous risk group
+******************************************************************************/
+
+/******************************************************************************
+* Standardize the Signature Score  
+******************************************************************************/
+
+proc stdize data=train_score
+            method=std
+            out=train_score_std;
+var Risk_Score;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=train_score_std;
+model PFStime*PFStatus(0)=Risk_Score / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=train_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Score / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=train_score_std;
+model PFStime*PFStatus(0)=Risk_Grp / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=train_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Grp / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+
+
+/******************************************************************************
+* PART III: Validation of the Proteomic Signature
+*           in the Testing Cohort (N=92) 
+* Purpose:
+*   Evaluate discrimination and prognostic performance of the
+*   prespecified proteomic signature in an independent testing cohort. 
+* Note:
+*   Biomarker coefficients and the risk-group cutoff were fixed during
+*   signature development in the training cohort and applied to the
+*   testing cohort without modification.
+******************************************************************************/
+
+/******************************************************************************
+* Step 1: Calculate Proteomic Signature Score 
+******************************************************************************/
+
+data test_score;
+set protect.test92;
+
+Risk_Score =
+
+    O75582 * -0.3054230 +
+    P08237 *  0.2396199 +
+    P36952 *  0.1806398 +
+    P43490 *  0.4171204 +
+    Q05519 * -0.6274176 +
+    Q13813 *  0.6033534 +
+    Q5VV41 * -0.1140219 +
+    Q8N4A0 * -0.1693329 +
+    Q8TD43 * -0.1318635 +
+    Q92552 * -0.3964293 +
+    Q96B70 * -0.8610923 +
+    Q9GZT6 * -0.6615652 +
+    Q9GZZ8 * -0.1277380 +
+    Q9UIC8 *  0.2921345 +
+    Q9UJY5 * -0.2652818 +
+    Q9UKL0 * -0.4191733
+;
+
+run;
+
+
+/******************************************************************************
+* Step 2: Define High-Risk and Low-Risk Groups 
+******************************************************************************/
+
+data test_score;
+set test_score;
+
+Risk_Grp = (Risk_Score >= 0.1223921);
+
+run;
+
+proc freq data=test_score;
+tables Risk_Grp Stgrp4 HISgrp;
+run;
+
+
+/******************************************************************************
+* Figure 3A: 60-Month Time-Dependent ROC Curves 
+******************************************************************************/
+
+/*** Clinical Model ***/
+proc phreg data=test_score
+           rocoptions(method=ipcw auc at=60 outroc=roc1);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4;
+run;
+
+
+/*** Proteomic Signature Model ***/
+proc phreg data=test_score
+           rocoptions(method=ipcw auc at=60 outroc=roc2);
+model PFStime*PFStatus(0) = Risk_Score;
+run;
+
+
+/*** Clinical + Proteomic Signature Model ***/
+proc phreg data=test_score
+           rocoptions(method=ipcw auc at=60 outroc=roc3);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4 Risk_Score;
+run;
+
+
+/******************************************************************************
+* Prepare ROC Datasets  
+******************************************************************************/
+
+data roc1;
+length label $50;
+set roc1;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical (AUC=0.758)";
+run;
+
+
+data roc2;
+length label $50;
+set roc2;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Signature (AUC=0.702)";
+run;
+
+
+data roc3;
+length label $50;
+set roc3;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical + Signature (AUC=0.804)";
+run;
+
+
+data roc_all;
+set roc1 roc2 roc3;
+run;
+
+
+/******************************************************************************
+* Define Colors for ROC Curves
+******************************************************************************/
+
+data attrmap;
+
+length id $10 value $60 linecolor $20;
+
+id="grp";
+
+value="Clinical (AUC=0.758)";
+linecolor="Blue";
+output;
+
+value="Signature (AUC=0.702)";
+linecolor="DarkGreen";
+output;
+
+value="Clinical + Signature (AUC=0.804)";
+linecolor="Red";
+output;
+
+run;
+
+
+/******************************************************************************
+* Generate 60-Month Time-Dependent ROC Plot
+******************************************************************************/
+
+ods graphics / reset
+               width=600px
+               height=600px
+               imagename="ROC_60Month_Testing"
+               imagefmt=png;
+
+proc sgplot data=roc_all dattrmap=attrmap;
+
+title "60-Month Time-Dependent ROC Curves";
+
+series x=FP y=TP /
+       group=label
+       attrid=grp
+       lineattrs=(thickness=2)
+       name="ROC";
+
+lineparm x=0 y=0 slope=1 /
+         lineattrs=(pattern=shortdash color=gray);
+
+xaxis label="1 - Specificity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+yaxis label="Sensitivity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+keylegend "ROC" /
+          location=inside
+          position=bottomright
+          across=1
+          noborder
+          title=""
+          valueattrs=(weight=bold size=11);
+
+run;
+ 
+/******************************************************************************
+* Figure 3B: Kaplan-Meier PFS Curves by Signature Risk Group 
+******************************************************************************/
+
+proc lifetest data=test_score timelist=(60);
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+
+ods output SurvivalPlot=Fig3B;
+proc lifetest data=test_score notable;
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+
+ods graphics / reset width=600 height=600;
+data survFig3B;
+set Fig3B;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+
+proc sgplot data=survFig3B;
+
+xaxis values=(0 to 120 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+inset "Log-rank test: p=0.002" /
+      position=topright
+      textattrs=(weight=bold color=black size=11);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+
+run;
+
+
+/******************************************************************************
+* Supplementary Figures 3A-3L:
+* Kaplan-Meier PFS Curves Within Clinically Relevant Subgroups
+******************************************************************************/
+
+ods output SurvivalPlot=Fig30;
+proc lifetest data=test_score notable;
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+ 
+/* Age */
+* where Age < 65; 
+* where Age >= 65; 
+
+/* Stage */
+* where Stgrp4 in (1,2); 
+* where Stgrp4 = 3; 
+
+/* Histology */
+* where HISgrp = 1;     /* HG-EEC */
+* where HISgrp = 2;     /* USC */
+* where HISgrp = 3;     /* UCCC */
+* where HISgrp = 4;     /* MEC */
+
+/* ProMisE */
+* where ProMise = 1;    /* POLEmut */
+* where ProMise = 2;    /* MSI */
+* where ProMise = 3;    /* NSMP */
+* where ProMise = 4;    /* p53abn */
+
+run;
+
+
+ods graphics / reset width=400 height=400;
+
+data survFig30;
+set Fig30;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+
+proc sgplot data=survFig30;
+
+xaxis values=(0 to 120 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+
+run;
+
+
+/******************************************************************************
+* Cox Proportional Hazards Regression Analysis 
+******************************************************************************/
+
+/******************************************************************************
+* Standardize the Signature Score 
+******************************************************************************/
+
+proc stdize data=test_score
+            method=std
+            out=test_score_std;
+var Risk_Score;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=test_score_std;
+model PFStime*PFStatus(0)=Risk_Score / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=test_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Score / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=test_score_std;
+model PFStime*PFStatus(0)=Risk_Grp / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=test_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Grp / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+  
+/******************************************************************************
+* PART IV: External Validation of the Proteomic Signature
+*          in the Independent Validation Cohort (N=73) 
+* Purpose:
+*   Evaluate discrimination and prognostic performance of the
+*   prespecified proteomic signature in an external validation cohort. 
+* Note:
+*   Biomarker coefficients and the risk-group cutoff were fixed during
+*   signature development in the training cohort and applied to the
+*   external validation cohort without modification.
+******************************************************************************/
+
+/******************************************************************************
+* Step 1: Calculate Proteomic Signature Score 
+******************************************************************************/
+
+data ev_score;
+set protect.ev73;
+
+Risk_Score =
+
+    O75582 * -0.3054230 +
+    P08237 *  0.2396199 +
+    P36952 *  0.1806398 +
+    P43490 *  0.4171204 +
+    Q05519 * -0.6274176 +
+    Q13813 *  0.6033534 +
+    Q5VV41 * -0.1140219 +
+    Q8N4A0 * -0.1693329 +
+    Q8TD43 * -0.1318635 +
+    Q92552 * -0.3964293 +
+    Q96B70 * -0.8610923 +
+    Q9GZT6 * -0.6615652 +
+    Q9GZZ8 * -0.1277380 +
+    Q9UIC8 *  0.2921345 +
+    Q9UJY5 * -0.2652818 +
+    Q9UKL0 * -0.4191733
+;
+
+run;
+
+
+/******************************************************************************
+* Step 2: Define High-Risk and Low-Risk Groups 
+******************************************************************************/
+
+data ev_score;
+set ev_score;
+
+Risk_Grp = (Risk_Score >= 0.1223921);
+
+run;
+
+proc freq data=ev_score;
+tables Risk_Grp Stgrp4 HISgrp;
+run;
+
+
+/******************************************************************************
+* Figure 4A: 60-Month Time-Dependent ROC Curves 
+******************************************************************************/
+
+/*** Clinical Model ***/
+proc phreg data=ev_score
+           rocoptions(method=ipcw auc at=60 outroc=roc1);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4;
+run;
+
+
+/*** Proteomic Signature Model ***/
+proc phreg data=ev_score
+           rocoptions(method=ipcw auc at=60 outroc=roc2);
+model PFStime*PFStatus(0) = Risk_Score;
+run;
+
+
+/*** Clinical + Proteomic Signature Model ***/
+proc phreg data=ev_score
+           rocoptions(method=ipcw auc at=60 outroc=roc3);
+class HISgrp Stgrp4;
+model PFStime*PFStatus(0) = Age HISgrp Stgrp4 Risk_Score;
+run;
+
+
+/******************************************************************************
+* Prepare ROC Datasets 
+******************************************************************************/
+
+data roc1;
+length label $50;
+set roc1;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical (AUC=0.746)";
+run;
+
+data roc2;
+length label $50;
+set roc2;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Signature (AUC=0.684)";
+run;
+
+data roc3;
+length label $50;
+set roc3;
+
+FP = 1 - _Specificity_;
+TP = _Sensitivity_;
+
+label = "Clinical + Signature (AUC=0.809)";
+run;
+
+data roc_all;
+set roc1 roc2 roc3;
+run;
+
+
+/******************************************************************************
+* Define Colors for ROC Curves
+******************************************************************************/
+
+data attrmap;
+
+length id $10 value $60 linecolor $20;
+
+id="grp";
+
+value="Clinical (AUC=0.746)";
+linecolor="Blue";
+output;
+
+value="Signature (AUC=0.684)";
+linecolor="DarkGreen";
+output;
+
+value="Clinical + Signature (AUC=0.809)";
+linecolor="Red";
+output;
+
+run;
+
+
+/******************************************************************************
+* Generate 60-Month Time-Dependent ROC Plot
+******************************************************************************/
+
+ods graphics / reset
+               width=600px
+               height=600px
+               imagename="ROC_60Month_ExternalValidation"
+               imagefmt=png;
+
+proc sgplot data=roc_all dattrmap=attrmap;
+
+title "60-Month Time-Dependent ROC Curves";
+
+series x=FP y=TP /
+       group=label
+       attrid=grp
+       lineattrs=(thickness=2)
+       name="ROC";
+
+lineparm x=0 y=0 slope=1 /
+         lineattrs=(pattern=shortdash color=gray);
+
+xaxis label="1 - Specificity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+yaxis label="Sensitivity"
+      values=(0 to 1 by 0.2)
+      labelattrs=(weight=bold size=13)
+      valueattrs=(weight=bold size=12);
+
+keylegend "ROC" /
+          location=inside
+          position=bottomright
+          across=1
+          noborder
+          title=""
+          valueattrs=(weight=bold size=11);
+
+run;
+
+
+/******************************************************************************
+* Figure 4B: Kaplan-Meier PFS Curves by Signature Risk Group 
+******************************************************************************/
+
+proc lifetest data=ev_score timelist=(60);
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+ods output SurvivalPlot=Fig4B;
+proc lifetest data=ev_score notable;
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+ods graphics / reset width=600 height=600;
+data survFig4B;
+set Fig4B;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+proc sgplot data=survFig4B;
+
+xaxis values=(0 to 120 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+inset "Log-rank test: p=0.060" /
+      position=topright
+      textattrs=(weight=bold color=black size=11);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+
+run;
+
+
+/******************************************************************************
+* Cox Proportional Hazards Regression Analysis 
+******************************************************************************/
+
+/******************************************************************************
+* Standardize the Signature Score 
+******************************************************************************/
+
+proc stdize data=ev_score
+            method=std
+            out=ev_score_std;
+var Risk_Score;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=ev_score_std;
+model PFStime*PFStatus(0)=Risk_Score / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Score and PFS
+******************************************************************************/
+
+proc phreg data=ev_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Score / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Univariate Cox Model:
+* Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=ev_score_std;
+model PFStime*PFStatus(0)=Risk_Grp / rl ties=efron;
+strata Inst;
+run;
+
+
+/******************************************************************************
+* Multivariable Cox Model:
+* Adjusted Association Between Signature Risk Group and PFS
+******************************************************************************/
+
+proc phreg data=ev_score_std;
+class HISgrp (ref='1')
+      Stgrp4 (ref='1');
+model PFStime*PFStatus(0)=
+      Age
+      HISgrp
+      Stgrp4
+      Risk_Grp / rl ties=efron;
+Age=Age/5;
+strata Inst;
+run;
+
+ 
+/******************************************************************************
+* PART V: Exploratory Evaluation of the Proteomic Signature
+*          in TCGA mRNA Data (N=272) 
+* Purpose:
+*   Evaluate whether the corresponding mRNA expression levels of the
+*   16 signature genes are associated with progression-free survival
+*   in TCGA endometrial cancer patients.
+* Data Source:
+*   Normalized log2-transformed TCGA mRNA expression data were provided
+*   by the Bioinformatics Core.
+* Study Population:
+*   - High-grade endometrioid endometrial carcinoma (HG-EEC)
+*   - Uterine serous carcinoma (USC)
+* Exclusions:
+*   - Missing progression-free survival data
+*   - Missing age data
+*   - Missing expression data for any of the 16 signature genes
+* Note:
+*   This is an exploratory cross-platform analysis. The original
+*   signature was developed using proteomic data, whereas this analysis
+*   applies the corresponding gene-level mRNA expression values.
+******************************************************************************/
+
+/******************************************************************************
+* Step 1: Calculate mRNA-Based Signature Score 
+* Purpose:
+*   Compute an mRNA-based signature score using the 16 genes
+*   corresponding to the final proteomic signature. 
+* Method:
+*   Standardized coefficients derived from the proteomic training-set
+*   model were mapped to the corresponding genes and applied to the
+*   normalized mRNA expression data. 
+* Output:
+*   Risk_Score
+******************************************************************************/
+
+data TCGAmRNA272;
+set protect.TCGAmRNA272;
+
+Risk_Score =
+
+    RPS6KA5  * -0.2158511 +
+    PFKM     *  0.1710925 +
+    SERPINB5 *  0.2102591 +
+    NAMPT    *  0.3213339 +
+    SRSF11   * -0.2350633 +
+    SPTAN1   *  0.2201197 +
+    ARHGEF16 * -0.0962148 +
+    GALNT4   * -0.2018794 +
+    TRPM4    * -0.1142975 +
+    MRPS27   * -0.2006289 +
+    LENG9    * -0.3491599 +
+    CCDC90B  * -0.3701045 +
+    LACRT    * -0.1859239 +
+    LCMT1    *  0.1448936 +
+    GGA1     * -0.1460331 +
+    RCOR1    * -0.1894003
+;
+
+run;
+
+
+proc contents data=TCGAmRNA272 position;
+run;
+
+proc freq data=TCGAmRNA272;
+tables stage stgrp4*PFStatus;
+run;
+
+proc lifetest data=TCGAmRNA272 timelist=(36 60);
+time OStime*OStat(1); 
+run;
+ 
+proc lifetest data=TCGAmRNA272 timelist=(36 60);
+time PFStime*PFStatus(0); 
+run;
+
+
+
+
+/******************************************************************************
+* Step 2: Define High-Risk and Low-Risk Groups 
+* Purpose:
+*   Dichotomize the mRNA-based signature score for Kaplan-Meier
+*   analysis. 
+* Note:
+*   Because proteomic and mRNA expression measurements are on different
+*   platfroms and analytical scales, the risk-group cutoff was derived
+*   from the median signature score within the TCGA mRNA cohort rather
+*   than transferred directly from the proteomic training cohort.
+******************************************************************************/
+
+proc means data=TCGAmRNA272 n median p25 p75;
+var Risk_Score; 
+run;
+
+
+data TCGAmRNA272;
+set TCGAmRNA272;
+
+Risk_Grp = (Risk_Score >= 0.4852105); 
+
+run;
+
+
+/******************************************************************************
+* Figure 5: Kaplan-Meier PFS Curves by mRNA-Based Signature Risk Group 
+* Purpose:
+*   Compare progression-free survival between patients classified as
+*   low-risk and high-risk according to the exploratory mRNA-based
+*   signature score.
+******************************************************************************/
+
+proc lifetest data=TCGAmRNA272 timelist=36;
+time PFStime*PFStatus(0);
+strata Risk_Grp; 
+run;
+
+
+ods output SurvivalPlot=Fig5;
+proc lifetest data=TCGAmRNA272 timelist=(36 60);
+time PFStime*PFStatus(0);
+strata Risk_Grp;
+run;
+
+
+ods graphics / reset width=600 height=600;
+data survFig5;
+set Fig5;
+
+if StratumNum=1 then y1=Survival;
+else if StratumNum=2 then y2=Survival;
+
+run;
+
+
+proc sgplot data=survFig5;
+
+xaxis values=(0 to 60 by 12)
+      valueattrs=(weight=bold size=12 color=black)
+      label='Months'
+      labelattrs=(weight=bold size=15 color=black);
+
+yaxis values=(0 to 1 by 0.2)
+      valueattrs=(weight=bold size=12 color=black)
+      label='PFS Probability'
+      labelattrs=(weight=bold size=15 color=black);
+
+step x=Time y=y1 /
+     lineattrs=(thickness=2 pattern=1 color=Blue);
+
+step x=Time y=y2 /
+     lineattrs=(thickness=2 pattern=1 color=Red);
+
+inset "Log-rank test: p<0.0001" /
+      position=topright
+      textattrs=(weight=bold color=black size=11);
+
+label y1='Low-Risk'
+      y2='High-Risk';
+
+keylegend /
+      noborder
+      title=' '
+      location=inside
+      position=bottomleft
+      across=1
+      valueattrs=(weight=bold size=12 color=black);
+
+title;
+run;
+
+/******************************************************************************
+* PART VI: Cross-Platform Evaluation of Individual Biomarkers Associated
+*          with Progression-Free Survival 
+* Purpose:
+*   Evaluate whether the individual biomarkers comprising the final
+*   proteomic signature demonstrate consistent associations with
+*   progression-free survival across proteomic and mRNA expression
+*   platforms.
+******************************************************************************/
+
+/******************************************************************************
+* Step 1: ENDOSEQ Proteomic Cohort (N=347)
+* Purpose:
+*   Combine the training, testing, and external validation cohorts to
+*   evaluate the prognostic association of each individual proteomic
+*   biomarker in the full ENDOSEQ dataset.
+******************************************************************************/
+
+data ENDOSEQ347;
+set train_score test_score ev_score;
+run;
+
+
+/******************************************************************************
+* Standardize Proteomic Biomarker Expression 
+******************************************************************************/
+
+proc stdize data=ENDOSEQ347
+            out=Endoseq16
+            method=std;
+var
+    O75582  P08237  P36952  P43490
+    Q05519  Q13813  Q5VV41  Q8N4A0
+    Q8TD43  Q92552  Q96B70  Q9GZT6
+    Q9GZZ8  Q9UIC8  Q9UJY5  Q9UKL0
+;
+run;
+
+%let biomarkers=
+    O75582  P08237  P36952  P43490
+    Q05519  Q13813  Q5VV41  Q8N4A0
+    Q8TD43  Q92552  Q96B70  Q9GZT6
+    Q9GZZ8  Q9UIC8  Q9UJY5  Q9UKL0
+;
+
+
+/******************************************************************************
+* Macro: Univariate Cox Regression Analysis
+* Purpose:
+*   Fit separate Cox proportional hazards models for each biomarker
+*   and extract hazard ratios, confidence intervals, and p-values. 
+* Output:
+*   Summary table containing hazard ratios and 95% confidence intervals
+*   for all biomarkers.
+******************************************************************************/
+
+%macro cox_ana(data=, out=results);
+
+%let n=%sysfunc(countw(&biomarkers));
+%do i=1 %to &n;
+    %let var=%scan(&biomarkers,&i);
+    ods select none;
+    ods output ParameterEstimates=result&i;
+    proc phreg data=&data;
+        model PFStime*PFStatus(0)=&var / ties=efron rl;
+    run;
+
+    ods select all;
+    data result&i;
+        length Biomarker $20
+               HR_CI $25;
+
+        set result&i;
+        Biomarker="&var";
+        HR_CI=cat(
+            put(HazardRatio,5.2),
+            " (",
+            put(HRLowerCL,5.2),
+            " - ",
+            put(HRUpperCL,5.2),
+            ")"
+        );
+
+        keep Biomarker
+             HazardRatio
+             HRLowerCL
+             HRUpperCL
+             ProbChiSq
+             HR_CI;
+    run;
+%end;
+
+data &out;
+    set
+    %do i=1 %to &n;
+        result&i
+    %end;
+    ;
+
+run;
+
+proc sort data=&out;
+    by HazardRatio ProbChiSq;
+run;
+
+%mend;
+
+
+/******************************************************************************
+* Evaluate Individual Proteomic Biomarkers
+******************************************************************************/
+
+%cox_ana(
+    data=Endoseq16,
+    out=ENDOSEQ_results
+);
+
+
+/******************************************************************************
+* Display Results for Individual Proteomic Biomarkers
+******************************************************************************/
+
+proc print data=ENDOSEQ_results noobs;
+run;
+
+
+/******************************************************************************
+* Step 2: TCGA mRNA Cohort (N=272)
+* Purpose:
+*   Evaluate the prognostic association of the corresponding mRNA
+*   transcripts representing the 16 signature biomarkers. 
+* Note:
+*   This analysis is exploratory and intended to assess cross-platform
+*   consistency of biomarker effects.
+******************************************************************************/
+
+/******************************************************************************
+* Standardize mRNA Expression Values 
+******************************************************************************/
+
+proc stdize data=TCGAmRNA272
+            out=TCGA16
+            method=std;
+var
+    RPS6KA5 PFKM     SERPINB5 NAMPT
+    SRSF11  SPTAN1   ARHGEF16 GALNT4
+    TRPM4   MRPS27   LENG9    CCDC90B
+    LACRT   LCMT1    GGA1     RCOR1
+;
+run;
+
+%let biomarkers=
+    RPS6KA5 PFKM     SERPINB5 NAMPT
+    SRSF11  SPTAN1   ARHGEF16 GALNT4
+    TRPM4   MRPS27   LENG9    CCDC90B
+    LACRT   LCMT1    GGA1     RCOR1
+;
+
+
+/******************************************************************************
+* Evaluate Individual mRNA Biomarkers
+******************************************************************************/
+
+%cox_ana(
+    data=TCGA16,
+    out=TCGA_results
+);
+
+
+/******************************************************************************
+* Display Results for Individual mRNA Biomarkers
+******************************************************************************/
+
+proc print data=TCGA_results noobs;
+run;
+
+
+/******************************************************************************
+* END OF PROTECT 1.0 ANALYSIS 
+******************************************************************************/
+
