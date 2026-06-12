@@ -22,8 +22,9 @@ library(RColorBrewer)
 library(circlize)
 
 #Read in metadata
-endoseq.full <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                          sheet = "S2") %>%
+endoseq.full <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                          sheet = "S2",
+                          skip = 1) %>%
   as.data.frame()
 
 #Get GRP# from the CART GRP Title

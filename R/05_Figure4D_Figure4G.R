@@ -1,6 +1,6 @@
 ################
 
-# Figure 5A & 5D
+# Figure 4D & 4G
 # Semi-Supervised Clustering in High Grade Endometrioid Endometrial vs. Uterine Serous Carcinoma
 
 ################
@@ -15,8 +15,9 @@ library(matrixStats)
 source("00_functions_consensusclustering.R")
 
 #Read in the metadata
-S2 <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                 sheet = "S2") %>%
+S2 <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                 sheet = "S2",
+                 skip = 1) %>%
   as.data.frame() 
 
 #Read in the proteomics matrix
@@ -46,13 +47,14 @@ EndoSeq_Colors <- list("Histology" = c("Serous" = "#56B4E9",
 
 #####################
 
-#Figure 5A: HG-EEC
+#Figure 4D: HG-EEC
 
 #####################
 
 #Subset to the Significant PFS Features and HG-EEC samples
-EECSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                                  sheet = "S7A") %>%
+EECSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                                  sheet = "S7A",
+                                  skip = 1) %>%
   as.data.frame()
 
 Endo274PFS_EEC <- endoseq[which(gsub(".*\\;", "", rownames(endoseq)) %in% EECSurvivalFeatures$Accession),
@@ -76,7 +78,7 @@ PFS_EEC274Meta <- S2 %>%
   filter(Sample_ID %in% colnames(Endo274PFS_EEC)) %>%
   as.data.frame() %>%
   `rownames<-`(.[,"Sample_ID"]) %>%
-  dplyr::select(EEC_PFS_Cluster) #using an identical metadata line to show it matches the published supplemental data
+  dplyr::select(EEC_PFS_PC_Cluster) #using an identical metadata line to show it matches the published supplemental data
   #dplyr::select(pfstat) %>%
   #dplyr::rename("PFS Status" = "pfstat")
 
@@ -96,20 +98,21 @@ ccp_heatmap_with_metadata(PFS_EECCCP274,
 
 
 export::graph2png(x = NULL,
-                  file = "OutputFigures/Figure5A.png",
+                  file = "OutputFigures/Figure4D.png",
                   dpi = 350,
                   width = 12,
                   height = 10)
 
 #####################
 
-#Figure 5D: USC
+#Figure 4G: USC
 
 #####################
 
 #Read in supplemental data for select features
-USCSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                                  sheet = "S8A") %>%
+USCSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                                  sheet = "S8A",
+                                  skip = 1) %>%
   as.data.frame()
 
 
@@ -135,7 +138,7 @@ PFS_USC274Meta <- S2 %>%
   `rownames<-`(.[,"Sample_ID"]) %>%
   #dplyr::select(pfstat) %>%
   #dplyr::rename("PFS Status" = pfstat) %>%
-  dplyr::select(USC_PFS_Cluster) %>% #using an identical metadata line to show it matches the published supplemental data
+  dplyr::select(USC_PFS_PC_Cluster) %>% #using an identical metadata line to show it matches the published supplemental data
   as.data.frame()
 
 #Check that data and metadata are ordered the same
@@ -154,7 +157,7 @@ ccp_heatmap_with_metadata(PFS_USCCCP274,
 
 #Output image
 export::graph2png(x = NULL,
-                  file = "OutputFigures/Figure5D.png",
+                  file = "OutputFigures/Figure4G.png",
                   dpi = 350,
                   width = 12,
                   height = 10)

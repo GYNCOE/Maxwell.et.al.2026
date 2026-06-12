@@ -16,8 +16,9 @@ library(matrixStats)
 source("00_functions_consensusclustering.R")
 
 #Read in the metadata
-S2 <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                 sheet = "S2") %>%
+S2 <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                 sheet = "S2",
+                 skip = 1) %>%
   as.data.frame() 
 
 #Read in the proteomics matrix

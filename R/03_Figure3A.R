@@ -20,8 +20,9 @@ library(readr)
 
 # --- READ ANNOTATIONS AND DESCRIPTIVE ANALYSIS ---
 
-variantAnalysis <- read_excel("SupplementalData/Supplementary Tables S2-S10_121225NWB.xlsx",
-                              sheet = "S2") %>%
+variantAnalysis <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+                              sheet = "S2",
+                              skip = 1) %>%
   as.data.frame()
 
 variantAnalysis <- variantAnalysis[order(variantAnalysis$Sample_ID),]

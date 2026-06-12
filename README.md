@@ -1,6 +1,6 @@
 # Maxwell.et.al.2025
 
-Code supporting the manuscript: Re-Defining High Risk Endometrial Cancer and Identification of Innovative Biomarkers Associated with Prognosis, Maxwell et al, 2025.
+Code supporting the manuscript: Proteomic Programs Define Lethal Risk and Nominate Therapeutic Opportunities in High-Risk Endometrial Cancer, Maxwell et al, 2026.
 
 Code has been organized into folders by language supporting clinical data analysis (SAS) and variant/expression based proteogenomic analysis (R)
 
@@ -30,14 +30,12 @@ Copy number signatures by chromosome in 274 patients with stage I-III high-risk 
 
 Hierarchical cluster analysis of the global tumor proteome using 1,312 proteins representing the top 25% by median absolute deviation (MAD) quantified across the 274 patients with high-risk endometrial cancer (EC) by histologic subtype with ConsensusClusterPlus clusters.
 
-### 05- Figure 4D & Figure 4E
+### 05- Figure 4D & Figure 4G
 
-Volcano plots displaying the log-transformed p-values and log2 fold change for differential analyses comparing high-grade endometrioid endometrial patients (n108, HG-EEC, red circles, 4D) and uterine serous carcinoma patients (n117, USC, green circles, 4E), to normal endometrium tissue from CPTAC (n18, E.Normal, blue circles). Significance thresholds are as follows: adjusted p-value < 0.05 and fold-change +/- 1.5.
+Semi-supervised hierarchical ConsensusClusterPlus analysis of proteins correlating with altered disease progression in n108 patients with high-grade endometrioid endometrial carcinoma (G3-EEC, 5A) or n117 patients with uterine serous carcinoma (USC, 5D) by progression-free survival (PFS) status and consensus cluster.
 
-### 06- Figure 5A & Figure 5D
+### 06- Figure S4A, S4B, & Figure S4C
 
-Semi-supervised hierarchical ConsensusClusterPlus analysis of proteins correlating with altered disease progression in n108 patients with high-grade endometrioid endometrial carcinoma (HG-EEC, 5A) or n117 patients with uterine serous carcinoma (USC, 5D) by progression-free survival (PFS) status and consensus cluster.
+Volcano plots displaying the log-transformed adjusted p-values and log2 fold change for differential analyses comparing high-grade endometrioid endometrial patients (n108, G3-EEC, red circles, S4A) and uterine serous carcinoma patients (n117, USC, green circles, S4B), to normal endometrium tissue from CPTAC (n18, E.Normal, blue circles). Significance thresholds are as follows: adjusted p-value < 0.05 and fold-change +/- 1.5.
 
-### 07- Supplemental Figure S3A
-
-Differential analysis of differentially expressed proteins in 108 patients with high grade encometrioid endometrial carcinoma (HG-EEC) compared with 117 patients with uterine serous carcinoma (USC). Data reflects fold-change +/- 1.5 and an adjusted p-value < 0.05.
+S4C: Differential analysis of differentially expressed proteins in 108 patients with high grade encometrioid endometrial carcinoma (G3-EEC) compared with 117 patients with uterine serous carcinoma (USC). Data reflects fold-change +/- 1.5 and an adjusted p-value < 0.05.
