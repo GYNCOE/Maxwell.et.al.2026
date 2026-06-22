@@ -1,7 +1,7 @@
 /*******************************************************************************/
-/* Project: PROTECT 1.0                                                        */
+/* Project: PROTECT v1.0                                                        */
 /* Development and validation of a proteomic prognostic signature in           */
-/* high-risk endometrial cancer patients with stage I-III disease.             */ 
+/* high-risk endometrial cancer patients with stage I-III disease.             */
 /* High-risk histologies include high-grade endometrioid endometrial carcinoma */
 /* (HG-EEC), uterine serous carcinoma (USC), uterine clear cell carcinoma      */
 /* (UCCC), and mixed endometrial carcinoma (MEC).                              */
@@ -15,7 +15,7 @@ libname protect 'F:\PROTECT2509\Data';
 
 
 /******************************************************************************
-* Step 1: Load ENDOSEQ-274 Clinical Data  
+* Step 1: Load ENDOSEQ-274 Clinical Data
 ******************************************************************************/
 
 data Endoseq274Clin;
@@ -23,14 +23,14 @@ data Endoseq274Clin;
 run;
 
 proc contents data=Endoseq274Clin position;
-run; 
+run;
 
 /******************************************************************************
 * Step 2: Randomly Split ENDOSEQ-274 Patients into Training and Testing Sets
 * Purpose:
 *   Randomly assign patients to training and testing cohorts using
 *   a 2:1 ratio while maintaining a balanced distribution of PFS
-*   events through stratified random sampling. 
+*   events through stratified random sampling.
 * Method:
 *   Simple random sampling stratified by PFS event status using
 *   PROC SURVEYSELECT with a fixed random seed.
@@ -51,7 +51,7 @@ run;
 
 
 /******************************************************************************
-* Step 3: Create Training and Testing Cohorts 
+* Step 3: Create Training and Testing Cohorts
 * Purpose:
 *   Generate separate datasets for the training and testing cohorts
 *   and retain sample IDs for subsequent linkage with
@@ -60,7 +60,6 @@ run;
 
 data Train182Clin Test92Clin;
     set Endoseq274TnT;
-
     if Selected = 0 then output Train182Clin;      /* Training cohort */
     else if Selected = 1 then output Test92Clin;   /* Testing cohort */
 run;
@@ -75,7 +74,7 @@ run;
 
 
 /******************************************************************************
-* Step 4: Load ENDOSEQ-73 Validation Cohort 
+* Step 4: Load ENDOSEQ-73 Validation Cohort
 ******************************************************************************/
 
 data Ev73Clin;
@@ -84,10 +83,10 @@ run;
 
 
 /******************************************************************************
-* Step 5: Combine Training, Testing, and Validation Cohorts 
+* Step 5: Combine Training, Testing, and Validation Cohorts
 * Purpose:
 *   Create a combined clinical dataset for descriptive analyses and
-*   comparison of baseline patient characteristics. 
+*   comparison of baseline patient characteristics.
 * Cohort Indicator:
 *      Protect = 1 : Training cohort
 *      Protect = 2 : Testing cohort
@@ -96,16 +95,19 @@ run;
 
 data Endoseq347Clin;
     set Endoseq274TnT Ev73Clin;
-
     if Selected = 0 then Protect = 1;
     else if Selected = 1 then Protect = 2;
     else Protect = 3;
 run;
 
 
+ 
 /******************************************************************************
-* Step 6: Table 1 - Patient Characteristics by Cohort  
+* Step 6: Table 1 - Patient Characteristics by Cohort
 ******************************************************************************/
+
+
+/* Table 1 in manuscript */
 
 proc means data=Endoseq347Clin n mean std median p25 p75 min max;
     class Protect;
@@ -123,12 +125,12 @@ proc freq data=Endoseq347Clin;
          Agrp3
          racegrp
          BMIgrp3
-         HISgrp          
+         HISgrp
          figo2009_stage
          Stgrp4
          Adjgrp
          NCCNg
-	    NCCNx
+	 NCCNx
          PFStatus
          ECSS
          OStat) * Protect
@@ -137,10 +139,10 @@ run;
 
 
 /******************************************************************************
-* Step 7: Estimate Median Follow-Up Duration 
+* Step 7: Estimate Median Follow-Up Duration
 * Purpose:
 *   Estimate follow-up duration within each cohort using the
-*   reverse Kaplan-Meier method. 
+*   reverse Kaplan-Meier method.
 * Note:
 *   OStat=1 indicates death and OStat=0 indicates censoring.
 *   Deaths are treated as censored observations when estimating
@@ -153,17 +155,17 @@ proc lifetest data=Endoseq347Clin timelist=60;
 run;
 
 /******************************************************************************
-* Step 8: Compare Progression-Free Survival Across Cohorts  
+* Step 8: Compare Progression-Free Survival Across Cohorts
 ******************************************************************************/
 
 proc lifetest data=Endoseq347Clin timelist=60;
     time PFStime * PFStatus(0);
-    strata Protect;	 
+    strata Protect;
 run;
 
 
-/****************************************************************************** 
-*   Figure 1: Kaplan-Meier curves for progression-free survival by cohort.
+/******************************************************************************
+*   Kaplan-Meier curves for progression-free survival by cohort.
 ******************************************************************************/
 
 ods graphics on;
@@ -224,7 +226,7 @@ run;
 
 /******************************************************************************
 * PART IIA: Development of the Proteomic Signature in the Training Cohort
-*           (N=182) 
+*           (N=182)
 * Purpose:
 *   Develop a prognostic proteomic signature for progression-free survival
 *   (PFS) using the training cohort.
@@ -234,9 +236,9 @@ run;
 *      - Nested cross-validated LASSO Cox regression to pre-assess predictive
 *        performance and identify stable candidate biomarkers
 *      - Assessment of linearity between biomarker expression and outcome
-*      - Final LASSO Cox regression model development 
+*      - Final LASSO Cox regression model development
 *   The final biomarker coefficients derived during model development
-*   were subsequently imported into SAS for independent evaluation in the
+*   were subsequently imported into SAS for evaluation in the
 *   training, testing, external validation cohorts.
 ******************************************************************************/
 
@@ -245,10 +247,10 @@ run;
 /***** Start of R analysis *****/
 
 ################################################################################
-### PART IIA: Development of a Proteomic-based Prognostic Signature for PFS 
+### PART IIA: Development of a Proteomic-based Prognostic Signature for PFS
 ################################################################################
 
-options(digits = 7)  
+options(digits = 7)
 
 
 library(survival)
@@ -259,8 +261,8 @@ library("writexl")
 library(ggplot2)
  
  
-### Clinical datat provided by Clinical Team  
-### Proteomic data provided by Bioinformatics Team   
+### Clinical data provided by Clinical Team
+### Proteomic data provided by Bioinformatics Team
 
  
 # Read clinical and proteomic Training Set (n=182)
@@ -287,7 +289,7 @@ training[cat_vars] <- lapply(training[cat_vars], as.factor)
 ################################################################################
 
 
-# Stratified Cox model by study site 
+# Stratified Cox model by study site
 step1a <- RegParallel(
   data = training,
   formula = 'Surv(PFStime, PFStatus) ~ [*] + strata(inst)',
@@ -327,10 +329,13 @@ bio_data <- training[, selected_biomarker_names]
 # Extract clinical variables
 clinical_data <- training[, -c(86:5334)]
 
-# Combine clinical variables and selected biomarkers for a short training set 
+# Combine clinical variables and selected biomarkers for a short training set
 train25 <- cbind(clinical_data, bio_data)
 
-# Volcano plot for univariate Cox results 
+
+# Supplementary Figure S5A in manuscript
+
+# Volcano plot for univariate Cox results
 library(ggplot2)
 library(dplyr)
 
@@ -377,7 +382,7 @@ p_volcano <- ggplot(
   scale_y_continuous(
     breaks = seq(0, 5, by = 1)
   ) +
-  
+ 
   labs(
     x = "Log(HR)",
     y = expression(-log[10](P-value)),
@@ -387,7 +392,7 @@ p_volcano <- ggplot(
   theme(
     panel.grid.major = element_blank(),
     panel.grid.minor = element_blank(),
-    
+ 
     panel.border = element_rect(
       color = "black",
       fill = NA,
@@ -405,7 +410,7 @@ p_volcano <- ggplot(
     legend.key = element_blank(),
     legend.title = element_blank(),
     legend.text = element_text(size = 11),
-    
+ 
     plot.title = element_text(
       hjust = 0.5,
       face = "bold"
@@ -435,24 +440,24 @@ oof_risk <- rep(NA, nrow(X_raw))
 outer_results <- list()
 
 for (i in 1:k_outer) {
-  
+ 
   cat("Outer Fold:", i, "\n")
-  
+ 
   test_idx  <- which(fold_id == i)
   train_idx <- setdiff(seq_len(nrow(X_raw)), test_idx)
-  
+ 
   X_train_raw <- X_raw[train_idx, , drop = FALSE]
   X_test_raw  <- X_raw[test_idx, , drop = FALSE]
   y_train <- y[train_idx]
-  
+ 
   # Scale biomarkers
   train_mean <- apply(X_train_raw, 2, mean, na.rm = TRUE)
   train_sd   <- apply(X_train_raw, 2, sd, na.rm = TRUE)
   train_sd[train_sd == 0 | is.na(train_sd)] <- 1
-  
+ 
   X_train <- scale(X_train_raw, center = train_mean, scale = train_sd)
   X_test  <- scale(X_test_raw,  center = train_mean, scale = train_sd)
-  
+ 
   # CV for lambda
   cvfit <- cv.glmnet(
     x = X_train,
@@ -461,7 +466,7 @@ for (i in 1:k_outer) {
     alpha = 1,
     nfolds = 10
   )
-  
+ 
   # Training model
   fit <- glmnet(
     x = X_train,
@@ -470,23 +475,23 @@ for (i in 1:k_outer) {
     alpha = 1,
     lambda = cvfit$lambda.min
   )
-  
+ 
   # Testing risk-score (oof)
   oof_risk[test_idx] <- as.numeric(
     predict(fit, newx = X_test, type = "link")
   )
-  
+ 
   # Selected biomarkers
   coef_i <- coef(fit)
   selected_i <- rownames(coef_i)[as.numeric(coef_i) != 0]
-  
+ 
   outer_results[[i]] <- list(
     selected_features = selected_i,
     lambda = cvfit$lambda.min
   )
 }
 
-# Nested-CV 5-year AUC 
+# Nested-CV 5-year AUC
 # Prespecified rule: Continue development under AUC >=0.60; Stop under AUC <0.60
 
 auc60 <- timeROC(
@@ -516,7 +521,7 @@ cat("95% CI:",
 
 
 # Feature stability
-# Stable biomarkers: CV selection >=70% 
+# Stable biomarkers: CV selection >=70%
 
 all_selected <- unlist(
   lapply(outer_results, function(x) x$selected_features)
@@ -532,6 +537,8 @@ cat("\nNumber of stable features (>=70% folds):",
 
 print(stable_features)
 
+
+# Supplementary Figure S5B in manuscript
 
 # Bar chart for stability selection
 stable_freq <- feature_prop[feature_prop >= 0.0] # All significant features
@@ -578,7 +585,7 @@ print(p_bar)
 library(rms)
 library(survival)
 
-png("F:/ENDOSEQ/PROTECT/Tmp/logHR_biomarker_linearship.png", 
+png("F:/ENDOSEQ/PROTECT/Tmp/logHR_biomarker_linearship.png",
     width = 2400, height = 3600, res = 200)
 par(mfrow = c(6, 3), mar = c(4, 4, 2, 1))
 
@@ -587,36 +594,36 @@ for (biom in stable_features) {
   temp_data <- train25[, c("PFStime", "PFStatus", biom)]
   temp_data <- temp_data[complete.cases(temp_data), ]
   if (nrow(temp_data) < 10) next
-  
+ 
   dd <- datadist(temp_data)
   options(datadist = "dd")
-  
+ 
   try({
     form <- as.formula(paste("Surv(PFStime, PFStatus) ~ rcs(", biom, ", 4)"))
     model <- cph(formula = form, data = temp_data, x = TRUE, y = TRUE, surv = TRUE)
-    
+ 
     # Predict log hazard ratio across biomarker values
     pred_call <- substitute(Predict(model, v), list(v = as.name(biom)))
     pred <- eval(pred_call)
-    
-    # Plotting 
+ 
+    # Plotting
     plot(pred[[biom]], pred$yhat,
          type = "l",
          lwd = 2,
          main = biom,
          xlab = biom,
          ylab = "log(HR)")
-     
+ 
   }, silent = TRUE)
 }
 
 dev.off()
 
 ################################################################################
-### STEP 4: Final LASSO Signature 
+### STEP 4: Final LASSO Signature
 ################################################################################
 
-## Remove biomarker with nonlinear relationship by visual check
+## Remove one biomarker with nonlinear relationship by visual check
 stable_features_updated <- setdiff(
   stable_features,
   c("O00151")
@@ -650,7 +657,7 @@ y_surv <- with(
   Surv(PFStime, PFStatus)
 )
 
-## 10-fold CV LASSO Cox  
+## 10-fold CV LASSO Cox
 set.seed(123)
 
 foldid <- sample(
@@ -666,7 +673,7 @@ cv_final_stable <- cv.glmnet(
 )
 
  
-## CV Plot selection of optimal lambda  
+## CV Plot selection of optimal lambda
 par(mar = c(5, 5, 5, 2))
 
 # Extract CV results
@@ -788,6 +795,8 @@ signature_df <- data.frame(
 ### Final signature
 ################################################################################
 
+# Supplementary Figure S5C in manuscript
+
 print(signature_df)
 
 write.csv(
@@ -797,6 +806,232 @@ write.csv(
 )
 
 
+################################################################################
+### Calibration and  Decision curve analysis Plots in TRAING Set
+################################################################################
+
+## Read Training set with updated TCGA-ProMise variable
+train182 = read_sas("F:/PROTECT2509/Data/train182.sas7bdat")
+str(train182)
+
+# Ensure Categorical Vars Are Factors
+cat_vars <- c("Racegrp", "BMIgrp3", "HISgrp", "Stgrp4", "NCCNg","ProMise")
+train182[cat_vars] <- lapply(train182[cat_vars], as.factor)
+
+## Load Signature Definition
+signature_df <- read.csv(
+  "F:/ENDOSEQ/PROTECT/Tmp/Signature16.csv",
+  stringsAsFactors = FALSE
+)
+ 
+# Extract Biomarkers, Coefficients and Cutoff
+
+biomarkers <- signature_df$Biomarker
+coef_ori <- signature_df$Coef_ori
+train_cutoff_ori <- signature_df$TrainCutoff_ori[1]
+ 
+# Calculate risk score
+train182$Signature_Score <- as.numeric(
+  as.matrix(
+    train182[, biomarkers]
+  ) %*%
+    coef_ori
+)
+ 
+# Define risk group
+train182$risk_group <- factor(
+  ifelse(
+    train182$Signature_Score >= train_cutoff_ori,
+    "High-Risk",
+    "Low-Risk"
+  ),
+  levels = c("Low-Risk", "High-Risk")
+)
+
+
+################################################################################
+### 5-Year Calibration plot: predicted 5-year PFS vs observed 5-year PFS
+################################################################################
+ 
+# Supplementary Figure S5D in manuscript
+
+library(survival)
+library(riskRegression)
+
+# Cox model
+cox_cal <- coxph(
+  Surv(PFStime, PFStatus) ~ Signature_Score,
+  data = train182,
+  x = TRUE,
+  y = TRUE
+)
+
+# IPCW Calibration at 60 months
+cal_ipcw <- Score(
+  object = list("Signature" = cox_cal),
+  formula = Surv(PFStime, PFStatus) ~ 1,
+  data = train182,
+  times = 60,
+  plots = "calibration",
+  metrics = NULL,
+  conf.int = TRUE,
+  cens.model = "km"
+)
+
+# Calibration plot
+par(mar = c(5, 5, 1.5, 1.5))
+
+plotCalibration(
+  cal_ipcw,
+  models = "Signature",
+  times = 60,
+  method = "nne",
+  cens.method = "local",
+  xlab = "",
+  ylab = "",
+  xlim = c(0, 1),
+  ylim = c(0, 1),
+  axes = FALSE
+)
+
+axis(
+  side = 1,
+  at = seq(0, 1, by = 0.2),
+  labels = format(seq(0, 1, by = 0.2), nsmall = 1),
+  col = "black",
+  col.axis = "black"
+)
+axis(
+  side = 2,
+  at = seq(0, 1, by = 0.2),
+  labels = format(seq(0, 1, by = 0.2), nsmall = 1),
+  col = "black",
+  col.axis = "black",
+  las = 1
+)
+
+title(
+  xlab = "Predicted 5-Year PFS",
+  ylab = "Observed 5-Year PFS",
+  font.lab = 2,        # Bold text
+  col.lab = "black",
+  cex.lab = 1.20       # Increases title size
+)
+
+################################################################################
+### Decision curve analysis (DCA) on 5-year PFS
+################################################################################
+
+# Supplementary Figure S5E in manuscript
+
+library(survival)
+library(dcurves)
+library(ggplot2)
+library(dplyr)
+
+# Fit Cox models
+# Model 1: Clinical variables Only
+cox_clinical <- coxph(
+  Surv(PFStime, PFStatus) ~ Age + HISgrp + Stgrp4,
+  data = train182
+)
+
+# Model 2: Combined clinical + signature score
+cox_combined <- coxph(
+  Surv(PFStime, PFStatus) ~ Signature_Score + Age + HISgrp + Stgrp4,
+  data = train182
+)
+
+# Extract predicted 60-Month event risks
+surv_60m_clin <- summary(survfit(cox_clinical, newdata = train182), times = 60)$surv
+train182$pred60_clinical <- 1 - as.vector(surv_60m_clin)
+
+surv_60m_comb <- summary(survfit(cox_combined, newdata = train182), times = 60)$surv
+train182$pred60_combined <- 1 - as.vector(surv_60m_comb)
+
+# Calculate DCA via KM method
+dca_res <- dca(
+  Surv(PFStime, PFStatus) ~ pred60_clinical + pred60_combined,
+  data = train182,
+  time = 60,
+  label = list(
+    pred60_clinical = "Clinical Model",
+    pred60_combined = "Clinical + PROTECT v1.0 Model"
+  )
+)
+
+# Labels
+dca_data <- dca_res$dca %>%
+  mutate(
+    variable = case_when(
+      variable == "pred60_clinical" ~ "Clinical Model",
+      variable == "pred60_combined" ~ "Clinical + PROTECT v1.0 Model",
+      variable == "all"             ~ "Treat All",
+      variable == "none"            ~ "Treat None",
+      TRUE                          ~ variable
+    ),
+    variable = factor(
+      variable,
+      levels = c(
+        "Clinical + PROTECT v1.0 Model",
+        "Clinical Model",
+        "Treat All",
+        "Treat None"
+      )
+    )
+  )
+ 
+# Final plot
+dca_plot <- ggplot(dca_data, aes(x = threshold, y = net_benefit, color = variable, linetype = variable)) +
+  geom_line(aes(linewidth = variable)) +
+  scale_color_manual(
+    values = c(
+      "Clinical + PROTECT v1.0 Model" = "#B2182B",  # Red
+      "Clinical Model"                = "#0066CC",  # Blue
+      "Treat All"                     = "black",    # Black
+      "Treat None"                    = "grey50"    # Grey
+    )
+  ) +
+  scale_linewidth_manual(
+    values = c(
+      "Clinical + PROTECT v1.0 Model" = 1.4,
+      "Clinical Model"             = 1.1,
+      "Treat All"                  = 0.9,
+      "Treat None"                 = 0.8
+    )
+  ) +
+  scale_linetype_manual(
+    values = c(
+      "Clinical + PROTECT v1.0 Model" = "solid",
+      "Clinical Model"                = "solid",
+      "Treat All"                     = "solid",
+      "Treat None"                    = "dashed"
+    )
+  ) +
+  scale_x_continuous(
+    limits = c(0, 0.50),
+    breaks = seq(0, 0.50, 0.10),
+    labels = scales::percent_format(accuracy = 1)
+  ) +
+  scale_y_continuous(
+    limits = c(-0.05, 0.50),
+    breaks = seq(-0.05, 0.50, 0.10)
+  ) +
+  labs(
+    x = "Threshold Probability (Progression by 60 Months)",
+    y = "Net Benefit"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    axis.title = element_text(size = 14, face = "bold", color = "black"),
+    axis.text  = element_text(size = 13, color = "black"),
+    legend.position   = c(0.70, 0.78),
+    legend.title      = element_blank(),
+    legend.background = element_blank()
+  )
+
+print(dca_plot)
+
 
 /***** End of R analysis *****/
 
@@ -804,17 +1039,17 @@ write.csv(
 
 /******************************************************************************
 * PART IIB: Evaluation of the Final Proteomic Signature
-*           in the Training Cohort (N=182) 
+*           in the Training Cohort (N=182)
 * Purpose:
 *   Evaluate discrimination and prognostic performance of the final
-*   proteomic signature in the development cohort.  
+*   proteomic signature in the development cohort.
 ******************************************************************************/
 
 /******************************************************************************
-* Step 1: Calculate Proteomic Signature Score 
+* Step 1: Calculate Proteomic Signature Score
 * Purpose:
 *   Compute the signature score using the fixed biomarker coefficients
-*   derived during signature development. 
+*   derived during signature development.
 * Output:
 *   Risk_Score
 ******************************************************************************/
@@ -846,10 +1081,10 @@ run;
 
 
 /******************************************************************************
-* Step 2: Define High-Risk and Low-Risk Groups 
+* Step 2: Define High-Risk and Low-Risk Groups
 * Purpose:
 *   Dichotomize the continuous signature score using the prespecified
-*   median score from the training cohort. 
+*   median score from the training cohort.
 * Note:
 *   The same cutoff is subsequently applied without modification to
 *   the testing and external validation cohorts.
@@ -872,15 +1107,17 @@ run;
 
 
 /******************************************************************************
-* Figure 2A: 60-Month Time-Dependent ROC Curves 
+* Figure 2A: 60-Month Time-Dependent ROC Curves
 * Purpose:
 *   Compare the discriminatory performance of:
 *      1. Clinical model
 *      2. Proteomic signature model
-*      3. Clinical + proteomic signature model 
+*      3. Clinical + proteomic signature model
 * Method:
 *   IPCW time-dependent ROC analysis at 60 months.
 ******************************************************************************/
+
+/*** Supplementary Figure S8A in manuscript ***/
 
 /*** Clinical Model ***/
 proc phreg data=train_score
@@ -907,7 +1144,7 @@ run;
 
 
 /******************************************************************************
-* Prepare ROC Datasets  
+* Prepare ROC Datasets
 ******************************************************************************/
 
 data roc1;
@@ -1017,11 +1254,13 @@ run;
 
  
 /******************************************************************************
-* Figure 2B: Kaplan-Meier PFS Curves by Signature Risk Group 
+* Figure 2B: Kaplan-Meier PFS Curves by Signature Risk Group
 * Purpose:
 *   Compare progression-free survival between patients classified as
 *   low-risk and high-risk according to the proteomic signature.
 ******************************************************************************/
+
+/*** Figure 5A in manuscript ***/
 
 proc lifetest data=train_score timelist=(60);
 time PFStime*PFStatus(0);
@@ -1086,10 +1325,10 @@ run;
 
 /******************************************************************************
 * Supplementary Figures 2A-2L:
-* Kaplan-Meier PFS Curves Within Clinically Relevant Subgroups 
+* Kaplan-Meier PFS Curves Within Clinically Relevant Subgroups
 * Purpose:
 *   Assess consistency of the prognostic effect of the proteomic
-*   signature across clinically relevant patient subsets. 
+*   signature across clinically relevant patient subsets.
 * Subgroups:
 *      - Age
 *      - Stage
@@ -1097,30 +1336,32 @@ run;
 *      - ProMisE molecular subtype
 ******************************************************************************/
 
+/*** Supplementary Figure S6 ***/
+
 ods output SurvivalPlot=Fig20;
 proc lifetest data=train_score notable;
 time PFStime*PFStatus(0);
-strata Risk_Grp; 
+strata Risk_Grp;
 
 /* Age */
-* where Age < 65; 
-* where Age >= 65; 
+* where Age < 65;
+* where Age >= 65;
 
 /* Stage */
-* where Stgrp4 in (1,2); 
- where Stgrp4 = 3; 
+* where Stgrp4 in (1,2);
+ where Stgrp4 = 3;
 
 /* Histology */
-* where HISgrp = 1; 
-* where HISgrp = 2; 
-* where HISgrp = 3; 
-* where HISgrp = 4; 
+* where HISgrp = 1;
+* where HISgrp = 2;
+* where HISgrp = 3;
+* where HISgrp = 4;
 
 /* ProMisE */
-* where ProMise = 1; 
-* where ProMise = 2; 
-* where ProMise = 3; 
-* where ProMise = 4; 
+* where ProMise = 1;
+* where ProMise = 2;
+* where ProMise = 3;
+* where ProMise = 4;
 
 run;
 
@@ -1173,13 +1414,13 @@ run;
 * Cox Proportional Hazards Regression Analysis (stratified by study site)
 * Purpose:
 *   Evaluate the association between the proteomic signature and PFS
-*   when modeled as: 
+*   when modeled as:
 *      1. A continuous variable (per 1-SD increase)
 *      2. A dichotomous risk group
 ******************************************************************************/
 
 /******************************************************************************
-* Standardize the Signature Score  
+* Standardize the Signature Score
 ******************************************************************************/
 
 proc stdize data=train_score
@@ -1250,10 +1491,10 @@ run;
 
 /******************************************************************************
 * PART III: Validation of the Proteomic Signature
-*           in the Testing Cohort (N=92) 
+*           in the Testing Cohort (N=92)
 * Purpose:
 *   Evaluate discrimination and prognostic performance of the
-*   prespecified proteomic signature in an independent testing cohort. 
+*   prespecified proteomic signature in an independent testing cohort.
 * Note:
 *   Biomarker coefficients and the risk-group cutoff were fixed during
 *   signature development in the training cohort and applied to the
@@ -1261,7 +1502,7 @@ run;
 ******************************************************************************/
 
 /******************************************************************************
-* Step 1: Calculate Proteomic Signature Score 
+* Step 1: Calculate Proteomic Signature Score
 ******************************************************************************/
 
 data test_score;
@@ -1291,7 +1532,7 @@ run;
 
 
 /******************************************************************************
-* Step 2: Define High-Risk and Low-Risk Groups 
+* Step 2: Define High-Risk and Low-Risk Groups
 ******************************************************************************/
 
 data test_score;
@@ -1307,8 +1548,10 @@ run;
 
 
 /******************************************************************************
-* Figure 3A: 60-Month Time-Dependent ROC Curves 
+* Figure 3A: 60-Month Time-Dependent ROC Curves
 ******************************************************************************/
+
+/*** Supplementary Figure S8B in manuscript ***/
 
 /*** Clinical Model ***/
 proc phreg data=test_score
@@ -1334,7 +1577,7 @@ run;
 
 
 /******************************************************************************
-* Prepare ROC Datasets  
+* Prepare ROC Datasets
 ******************************************************************************/
 
 data roc1;
@@ -1444,8 +1687,10 @@ keylegend "ROC" /
 run;
  
 /******************************************************************************
-* Figure 3B: Kaplan-Meier PFS Curves by Signature Risk Group 
+* Figure 3B: Kaplan-Meier PFS Curves by Signature Risk Group
 ******************************************************************************/
+
+/*** Figure 5B in manuscript ***/
 
 proc lifetest data=test_score timelist=(60);
 time PFStime*PFStatus(0);
@@ -1513,18 +1758,20 @@ run;
 * Kaplan-Meier PFS Curves Within Clinically Relevant Subgroups
 ******************************************************************************/
 
+/*** Supplementary Figure S7 in manuscript ***/
+
 ods output SurvivalPlot=Fig30;
 proc lifetest data=test_score notable;
 time PFStime*PFStatus(0);
 strata Risk_Grp;
  
 /* Age */
-* where Age < 65; 
-* where Age >= 65; 
+* where Age < 65;
+* where Age >= 65;
 
 /* Stage */
-* where Stgrp4 in (1,2); 
-* where Stgrp4 = 3; 
+* where Stgrp4 in (1,2);
+* where Stgrp4 = 3;
 
 /* Histology */
 * where HISgrp = 1;     /* HG-EEC */
@@ -1587,11 +1834,11 @@ run;
 
 
 /******************************************************************************
-* Cox Proportional Hazards Regression Analysis 
+* Cox Proportional Hazards Regression Analysis
 ******************************************************************************/
 
 /******************************************************************************
-* Standardize the Signature Score 
+* Standardize the Signature Score
 ******************************************************************************/
 
 proc stdize data=test_score
@@ -1658,13 +1905,13 @@ Age=Age/5;
 strata Inst;
 run;
 
-  
+ 
 /******************************************************************************
 * PART IV: External Validation of the Proteomic Signature
-*          in the Independent Validation Cohort (N=73) 
+*          in the Independent Validation Cohort (N=73)
 * Purpose:
 *   Evaluate discrimination and prognostic performance of the
-*   prespecified proteomic signature in an external validation cohort. 
+*   prespecified proteomic signature in an external validation cohort.
 * Note:
 *   Biomarker coefficients and the risk-group cutoff were fixed during
 *   signature development in the training cohort and applied to the
@@ -1672,7 +1919,7 @@ run;
 ******************************************************************************/
 
 /******************************************************************************
-* Step 1: Calculate Proteomic Signature Score 
+* Step 1: Calculate Proteomic Signature Score
 ******************************************************************************/
 
 data ev_score;
@@ -1702,7 +1949,7 @@ run;
 
 
 /******************************************************************************
-* Step 2: Define High-Risk and Low-Risk Groups 
+* Step 2: Define High-Risk and Low-Risk Groups
 ******************************************************************************/
 
 data ev_score;
@@ -1718,8 +1965,11 @@ run;
 
 
 /******************************************************************************
-* Figure 4A: 60-Month Time-Dependent ROC Curves 
+* Figure 4A: 60-Month Time-Dependent ROC Curves
 ******************************************************************************/
+
+/*** Supplementary Figure S8C in manuscript ***/
+
 
 /*** Clinical Model ***/
 proc phreg data=ev_score
@@ -1745,7 +1995,7 @@ run;
 
 
 /******************************************************************************
-* Prepare ROC Datasets 
+* Prepare ROC Datasets
 ******************************************************************************/
 
 data roc1;
@@ -1853,8 +2103,10 @@ run;
 
 
 /******************************************************************************
-* Figure 4B: Kaplan-Meier PFS Curves by Signature Risk Group 
+* Figure 4B: Kaplan-Meier PFS Curves by Signature Risk Group
 ******************************************************************************/
+
+/*** Figure 5C in manuscript ***/
 
 proc lifetest data=ev_score timelist=(60);
 time PFStime*PFStatus(0);
@@ -1915,11 +2167,11 @@ run;
 
 
 /******************************************************************************
-* Cox Proportional Hazards Regression Analysis 
+* Cox Proportional Hazards Regression Analysis
 ******************************************************************************/
 
 /******************************************************************************
-* Standardize the Signature Score 
+* Standardize the Signature Score
 ******************************************************************************/
 
 proc stdize data=ev_score
@@ -1989,7 +2241,7 @@ run;
  
 /******************************************************************************
 * PART V: Exploratory Evaluation of the Proteomic Signature
-*          in TCGA mRNA Data (N=272) 
+*          in TCGA mRNA Data (N=272)
 * Purpose:
 *   Evaluate whether the corresponding mRNA expression levels of the
 *   16 signature genes are associated with progression-free survival
@@ -2011,14 +2263,14 @@ run;
 ******************************************************************************/
 
 /******************************************************************************
-* Step 1: Calculate mRNA-Based Signature Score 
+* Step 1: Calculate mRNA-Based Signature Score
 * Purpose:
 *   Compute an mRNA-based signature score using the 16 genes
-*   corresponding to the final proteomic signature. 
+*   corresponding to the final proteomic signature.
 * Method:
 *   Standardized coefficients derived from the proteomic training-set
 *   model were mapped to the corresponding genes and applied to the
-*   normalized mRNA expression data. 
+*   normalized mRNA expression data.
 * Output:
 *   Risk_Score
 ******************************************************************************/
@@ -2057,21 +2309,21 @@ tables stage stgrp4*PFStatus;
 run;
 
 proc lifetest data=TCGAmRNA272 timelist=(36 60);
-time OStime*OStat(1); 
+time OStime*OStat(1);
 run;
  
 proc lifetest data=TCGAmRNA272 timelist=(36 60);
-time PFStime*PFStatus(0); 
+time PFStime*PFStatus(0);
 run;
 
 
 
 
 /******************************************************************************
-* Step 2: Define High-Risk and Low-Risk Groups 
+* Step 2: Define High-Risk and Low-Risk Groups
 * Purpose:
 *   Dichotomize the mRNA-based signature score for Kaplan-Meier
-*   analysis. 
+*   analysis.
 * Note:
 *   Because proteomic and mRNA expression measurements are on different
 *   platfroms and analytical scales, the risk-group cutoff was derived
@@ -2080,29 +2332,31 @@ run;
 ******************************************************************************/
 
 proc means data=TCGAmRNA272 n median p25 p75;
-var Risk_Score; 
+var Risk_Score;
 run;
 
 
 data TCGAmRNA272;
 set TCGAmRNA272;
 
-Risk_Grp = (Risk_Score >= 0.4852105); 
+Risk_Grp = (Risk_Score >= 0.4852105);
 
 run;
 
 
 /******************************************************************************
-* Figure 5: Kaplan-Meier PFS Curves by mRNA-Based Signature Risk Group 
+* Figure 5: Kaplan-Meier PFS Curves by mRNA-Based Signature Risk Group
 * Purpose:
 *   Compare progression-free survival between patients classified as
 *   low-risk and high-risk according to the exploratory mRNA-based
 *   signature score.
 ******************************************************************************/
 
+/*** Supplementary Figure S9 in manuscript ***/
+
 proc lifetest data=TCGAmRNA272 timelist=36;
 time PFStime*PFStatus(0);
-strata Risk_Grp; 
+strata Risk_Grp;
 run;
 
 
@@ -2161,7 +2415,7 @@ run;
 
 /******************************************************************************
 * PART VI: Cross-Platform Evaluation of Individual Biomarkers Associated
-*          with Progression-Free Survival 
+*          with Progression-Free Survival
 * Purpose:
 *   Evaluate whether the individual biomarkers comprising the final
 *   proteomic signature demonstrate consistent associations with
@@ -2183,7 +2437,7 @@ run;
 
 
 /******************************************************************************
-* Standardize Proteomic Biomarker Expression 
+* Standardize Proteomic Biomarker Expression
 ******************************************************************************/
 
 proc stdize data=ENDOSEQ347
@@ -2209,7 +2463,7 @@ run;
 * Macro: Univariate Cox Regression Analysis
 * Purpose:
 *   Fit separate Cox proportional hazards models for each biomarker
-*   and extract hazard ratios, confidence intervals, and p-values. 
+*   and extract hazard ratios, confidence intervals, and p-values.
 * Output:
 *   Summary table containing hazard ratios and 95% confidence intervals
 *   for all biomarkers.
@@ -2289,14 +2543,14 @@ run;
 * Step 2: TCGA mRNA Cohort (N=272)
 * Purpose:
 *   Evaluate the prognostic association of the corresponding mRNA
-*   transcripts representing the 16 signature biomarkers. 
+*   transcripts representing the 16 signature biomarkers.
 * Note:
 *   This analysis is exploratory and intended to assess cross-platform
 *   consistency of biomarker effects.
 ******************************************************************************/
 
 /******************************************************************************
-* Standardize mRNA Expression Values 
+* Standardize mRNA Expression Values
 ******************************************************************************/
 
 proc stdize data=TCGAmRNA272
@@ -2337,6 +2591,5 @@ run;
 
 
 /******************************************************************************
-* END OF PROTECT 1.0 ANALYSIS 
+* END OF PROTECT 1.0 ANALYSIS
 ******************************************************************************/
-

@@ -762,13 +762,13 @@ run;
 
 
 /**************************************************************************
-* PART V. Supplementary Figure S1
+* PART V. Supplementary Figure S2
 **************************************************************************/
 
 
-/*** Figure 1 S-1A: Disease Progression and EC-Specific Death for 274 High-Risk EC ***/
+/*** Supplementary Figure 2 S-2A: Disease Progression and EC-Specific Death for 274 High-Risk EC ***/
 
-data FigS1;
+data FigS2;
 set EndoSeq202509;
 Group=1; Time=pfstime; Event=PFStatus; output;                  /** Disease Progression **/
 Group=2; Time=Survtime; Event=ECSS; output;                     /** EC-Specific Death ****/
@@ -777,16 +777,16 @@ run;
  
 /****************************************************************/ 
 ods select none;
-ods output cifplot=cif_S1A; 
-proc lifetest data=FigS1 plots=CIF timelist=(60 120);
+ods output cifplot=cif_S2A; 
+proc lifetest data=FigS2 plots=CIF timelist=(60 120);
 time Time*Event(0)/eventcode=1; 
 strata Group;    
 run;
 ods select all;
 
   
-data cif_S1A;
-set cif_S1A;  
+data cif_S2A;
+set cif_S2A;  
  
 length GroupLabel $20;
 
@@ -795,19 +795,19 @@ else if Stratumnum = 2 then GroupLabel = "EC-Death";
 
 run;
  
-proc sort data=CIF_S1A; by descending GroupLabel time; run;
+proc sort data=CIF_S2A; by descending GroupLabel time; run;
 
 
 ods select none;
 ods output SurvivalPlot=SurvivalPlotData;
-proc lifetest data=FigS1 plots=survival(atrisk=0 to 120 by 12 outside);
+proc lifetest data=FigS2 plots=survival(atrisk=0 to 120 by 12 outside);
 time Time*Event(0);
 strata Group;     
 run;
 ods select all;
 
 
-data RiskTable_S1A;
+data RiskTable_S2A;
 set SurvivalPlotData;
 where not missing(tatrisk);            
  
@@ -820,13 +820,13 @@ keep GroupLabel tatrisk atrisk;
 
 run;
 
-data CIF_All_S1A;
-set CIF_S1A RiskTable_S1A;
+data CIF_All_S2A;
+set CIF_S2A RiskTable_S2A;
 run;
   
 
 ods graphics / reset width=900 height=600 attrpriority=none;
-proc sgplot data=CIF_All_S1A noborder;
+proc sgplot data=CIF_All_S2A noborder;
      
     styleattrs datacontrastcolors=(Red Blue)
                datalinepatterns=(solid solid);
@@ -853,37 +853,21 @@ run;
 
  
 /*** Estimates of 5-Year and 10-Year EC-Death Rates/Disease Progression Rates ***/
-proc lifetest data=FigS1 plots=CIF timelist=(60 120);
+proc lifetest data=FigS2 plots=CIF timelist=(60 120);
 time Time* Event(0)/eventcode=1; 
 strata Group;    
 run;
 
 
-/*** Figure S-1B: Multivariate Analysis of Baseline Clinical Factors with EC-Death/Disease Progression ***/
-
+/*** Supplementary Figure 2 S-2B: Multivariate Analysis of Baseline Clinical Factors with EC-Death/Disease Progression ***/
  
 /*** Multivariate Analysis of Baseline Clinical Factors with EC-Death  ***/ 
-proc freq data=EndoSeq202509;
-tables ECSS ECstat;
-run;
-
-/*** Multivariate Analysis of Baseline Clinical Factors with EC-Death  ***/ 
-proc phreg data=EndoSeq202509 zph;
-class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
-model survtime*ECStat(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /ties=efron rl;
-age=age/5;
-
-strata inst; 
-
-run;
 
 proc phreg data=EndoSeq202509;
 class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
 model survtime*ECSS(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /eventcode(FG)=1 rl;
 age=age/5;
-
 strata inst; 
-
 run;
 
 /*** Multivariate Analysis of Baseline Clinical Factors with Disease Progression ***/ 
@@ -891,225 +875,8 @@ proc phreg data=EndoSeq202509 zph;
 class Agrp3 (ref='1') racegrp (ref='1') hisgrp (ref='1') stgrp4 (ref='1') bmigrp3 (ref='1') LVSI (ref='0') NCCNg (ref='1');
 model pfstime*pfstatus(0) = Age Racegrp BMIgrp3 Hisgrp Stgrp4 NCCNg /ties=efron rl;
 age=age/5;
-
 strata inst; 
-
 run;
-
  
-/**************************************************************************
-* PART VI. Supplementary Figure S2
-* Five-Year Disease Progression by Baseline Clinical Factors
-**************************************************************************/
-
-
-/*** Figure S-2A: Disease Progression by Age Group ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata Agrp4;    
-run;
-
-
-ods output cifplot=cifS2A; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-   time PFStime*PFStatus(0)/eventcode=1; 
-   strata Agrp4;    
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2A;
-set cifS2A;   
-if stratumNum=1 then y1=cif;  
-else if stratumNum=2 then y2=cif; 
-else if stratumNum=3 then y3=cif;  
-else if stratumNum=4 then y4=cif; 
-run;
-
-proc sgplot data=cifS2A; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
-step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
-step x=time y=y4/ lineattrs=(thickness=2 pattern=1 color=Black); 
- 
-
-label y1='<50 Years' y2='50-59 Years' y3='60-69 Years' y4='>=70 Years'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-
-/*** Figure S-2B: Disease Progression by Race ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata Racegrp;    
-run;
-
-ods output cifplot=cifS2B; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata Racegrp;    
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2B;
-set cifS2B;   
-if stratumNum=1 then y1=cif;  
-else if stratumNum=2 then y2=cif;  
-run;
-
-proc sgplot data=cifS2B; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Blue); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Red);  
-
-label y1='White' y2='Black'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-/*** Figure S-2C: Disease Progression by BMI Group ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata BMIgrp3;    
-where BMIgrp3<9;
-run;
-
-ods output cifplot=cifS2C; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-   time PFStime*PFStatus(0)/eventcode=1; 
-   strata BMIgrp3;  
-   where BMIgrp3<9;
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2C;
-set cifS2C;   
-if stratumNum=1 then y1=cif;  
-else if stratumNum=2 then y2=cif; 
-else if stratumNum=3 then y3=cif;  
-run;
-
-proc sgplot data=cifS2C; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
-step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
- 
-label y1='BMI <30' y2='BMI 30-39' y3='BMI >=40'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-
-/*** Figure S-2D: Disease Progression by Histology ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata HISgrp;    
-run;
-
-
-ods output cifplot=cifS2D; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata HISgrp;    
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2D;
-set cifS2D;   
-if stratumNum=1 then y1=cif;  
-else if stratumNum=2 then y2=cif; 
-else if stratumNum=3 then y3=cif;  
-else if stratumNum=4 then y4=cif; 
-run;
-
-proc sgplot data=cifS2D; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
-step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
-step x=time y=y4/ lineattrs=(thickness=2 pattern=1 color=Black); 
- 
-
-label y1='HG-EEC' y2='USC' y3='UCCC' y4='MEC'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-/*** Figure S-2E: Disease Progression by Stage ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata Stgrp4;    
-run;
-
-
-ods output cifplot=cifS2E; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-   time PFStime*PFStatus(0)/eventcode=1; 
-   strata Stgrp4;    
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2E;
-set cifS2E;   
-if stratumNum=1 then y1=cif;  
-else if stratumNum=2 then y2=cif; 
-else if stratumNum=3 then y3=cif;  
-run;
-
-proc sgplot data=cifS2E; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Green); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Blue);  
-step x=time y=y3/ lineattrs=(thickness=2 pattern=1 color=Red); 
-
-label y1='Stage I' y2='Stage II' y3='Stage III'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-/*** Figure S-2F: Disease Progression by NCCN-Guideline Compliance ***/
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-time PFStime*PFStatus(0)/eventcode=1; 
-strata NCCNg;    
-run;
-
-ods output cifplot=cifS2F; 
-proc lifetest data=EndoSeq202509 plots=CIF timelist=60;
-   time PFStime*PFStatus(0)/eventcode=1; 
-   strata NCCNg;    
-run;
-  
-ods graphics /reset width=600 height=500;
-
-data cifS2F;
-set cifS2F;   
-if stratumNum=2 then y1=cif;                      /** Concordant **/  
-else if stratumNum=1 then y2=cif;                 /** Discordant **/
-run;
-
-proc sgplot data=cifS2F; 
-xaxis values=(0 to 60 by 12) valueattrs=(weight=bold size=12 color=black) label='Months' labelattrs=(weight=bold size=13 color=black);
-yaxis values=(0 to 0.6 by 0.1) valueattrs=(weight=bold size=12 color=black) label='Disease Progression' labelattrs=(weight=bold size=13 color=black);
-                
-step x=time y=y1/ lineattrs=(thickness=2 pattern=1 color=Blue); 
-step x=time y=y2/ lineattrs=(thickness=2 pattern=1 color=Red);  
-
-label y1='Concordant' y2='Discordant'; 
-keylegend / noborder title=' ' location=inside position=topleft across=1 valueattrs=(weight=bold size=13 color=black);  
-run;
-
-
 /************************************************* END OF ANALYSIS *********************************************/
 /***************************************************************************************************************/
