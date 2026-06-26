@@ -20,8 +20,8 @@ library(readr)
 
 # --- READ ANNOTATIONS AND DESCRIPTIVE ANALYSIS ---
 
-variantAnalysis <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
-                              sheet = "S2",
+variantAnalysis <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
+                              sheet = "S2A",
                               skip = 1) %>%
   as.data.frame()
 

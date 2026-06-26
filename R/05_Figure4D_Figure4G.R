@@ -15,8 +15,8 @@ library(matrixStats)
 source("00_functions_consensusclustering.R")
 
 #Read in the metadata
-S2 <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
-                 sheet = "S2",
+S2 <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
+                 sheet = "S2A",
                  skip = 1) %>%
   as.data.frame() 
 
@@ -52,7 +52,7 @@ EndoSeq_Colors <- list("Histology" = c("Serous" = "#56B4E9",
 #####################
 
 #Subset to the Significant PFS Features and HG-EEC samples
-EECSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+EECSurvivalFeatures <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
                                   sheet = "S7A",
                                   skip = 1) %>%
   as.data.frame()
@@ -110,7 +110,7 @@ export::graph2png(x = NULL,
 #####################
 
 #Read in supplemental data for select features
-USCSurvivalFeatures <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+USCSurvivalFeatures <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
                                   sheet = "S8A",
                                   skip = 1) %>%
   as.data.frame()

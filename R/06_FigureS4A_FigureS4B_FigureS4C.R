@@ -11,7 +11,7 @@ source("00_functions_volcanoplot.R")
 
 # Prepare input data
 
-S4A <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+S4A <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
                  sheet = "S3",
                  skip = 1) %>%
   as.data.frame() %>%
@@ -50,7 +50,7 @@ make_volcano(
 ##########################
 # Prepare input data
 
-S4B <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+S4B <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
                   sheet = "S4",
                   skip = 1) %>%
   as.data.frame() %>%
@@ -94,7 +94,7 @@ make_volcano(
 
 # Prepare input data
 
-S4C <- read_excel("SupplementalData/Supplementary Tables S1-S11.xlsx",
+S4C <- read_excel("SupplementalData/2026-06-19 Supplementary Tables S1-S10.xlsx",
                  sheet = "S5",
                  skip = 1) %>%
   as.data.frame() %>%
