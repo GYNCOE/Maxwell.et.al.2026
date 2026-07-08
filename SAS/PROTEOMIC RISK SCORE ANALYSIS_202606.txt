@@ -1,5 +1,5 @@
 /*******************************************************************************/
-/* Project: PROTECT v1.0                                                        */
+/* Project: PROTEOMIC RISK SCORE for Disease Progression                                                         */
 /* Development and validation of a proteomic prognostic signature in           */
 /* high-risk endometrial cancer patients with stage I-III disease.             */
 /* High-risk histologies include high-grade endometrioid endometrial carcinoma */
@@ -247,7 +247,7 @@ run;
 /***** Start of R analysis *****/
 
 ################################################################################
-### PART IIA: Development of a Proteomic-based Prognostic Signature for PFS
+### PART IIA: Development of a Proteomic Risk Score for Disease Progression
 ################################################################################
 
 options(digits = 7)
@@ -956,7 +956,7 @@ dca_res <- dca(
   time = 60,
   label = list(
     pred60_clinical = "Clinical Model",
-    pred60_combined = "Clinical + PROTECT v1.0 Model"
+    pred60_combined = "Clinical + Proteomic Risk Score Model"
   )
 )
 
@@ -965,7 +965,7 @@ dca_data <- dca_res$dca %>%
   mutate(
     variable = case_when(
       variable == "pred60_clinical" ~ "Clinical Model",
-      variable == "pred60_combined" ~ "Clinical + PROTECT v1.0 Model",
+      variable == "pred60_combined" ~ "Clinical + Proteomic Risk Score Model",
       variable == "all"             ~ "Treat All",
       variable == "none"            ~ "Treat None",
       TRUE                          ~ variable
@@ -973,7 +973,7 @@ dca_data <- dca_res$dca %>%
     variable = factor(
       variable,
       levels = c(
-        "Clinical + PROTECT v1.0 Model",
+        "Clinical + Proteomic Risk Score Model",
         "Clinical Model",
         "Treat All",
         "Treat None"
@@ -986,15 +986,15 @@ dca_plot <- ggplot(dca_data, aes(x = threshold, y = net_benefit, color = variabl
   geom_line(aes(linewidth = variable)) +
   scale_color_manual(
     values = c(
-      "Clinical + PROTECT v1.0 Model" = "#B2182B",  # Red
-      "Clinical Model"                = "#0066CC",  # Blue
-      "Treat All"                     = "black",    # Black
-      "Treat None"                    = "grey50"    # Grey
+      "Clinical + Proteomic Risk Score" = "#B2182B",  # Red
+      "Clinical Model"                  = "#0066CC",  # Blue
+      "Treat All"                       = "black",    # Black
+      "Treat None"                      = "grey50"    # Grey
     )
   ) +
   scale_linewidth_manual(
     values = c(
-      "Clinical + PROTECT v1.0 Model" = 1.4,
+      "Clinical + Proteomic Risk Score Model" = 1.4,
       "Clinical Model"             = 1.1,
       "Treat All"                  = 0.9,
       "Treat None"                 = 0.8
@@ -1002,10 +1002,10 @@ dca_plot <- ggplot(dca_data, aes(x = threshold, y = net_benefit, color = variabl
   ) +
   scale_linetype_manual(
     values = c(
-      "Clinical + PROTECT v1.0 Model" = "solid",
-      "Clinical Model"                = "solid",
-      "Treat All"                     = "solid",
-      "Treat None"                    = "dashed"
+      "Clinical + Proteomic Risk Score" = "solid",
+      "Clinical Model"                  = "solid",
+      "Treat All"                       = "solid",
+      "Treat None"                      = "dashed"
     )
   ) +
   scale_x_continuous(
@@ -2240,8 +2240,8 @@ run;
 
  
 /******************************************************************************
-* PART V: Exploratory Evaluation of the Proteomic Signature
-*          in TCGA mRNA Data (N=272)
+* PART V: Exploratory Evaluation of the Risk Score
+*          in TCGA mRNA Data (N=249)
 * Purpose:
 *   Evaluate whether the corresponding mRNA expression levels of the
 *   16 signature genes are associated with progression-free survival
@@ -2252,7 +2252,9 @@ run;
 * Study Population:
 *   - High-grade endometrioid endometrial carcinoma (HG-EEC)
 *   - Uterine serous carcinoma (USC)
+*   - Stage I-III
 * Exclusions:
+*   - Stage IV 
 *   - Missing progression-free survival data
 *   - Missing age data
 *   - Missing expression data for any of the 16 signature genes
@@ -2277,6 +2279,7 @@ run;
 
 data TCGAmRNA272;
 set protect.TCGAmRNA272;
+if Stgrp4 in (1,2,3);
 
 Risk_Score =
 
@@ -2339,7 +2342,7 @@ run;
 data TCGAmRNA272;
 set TCGAmRNA272;
 
-Risk_Grp = (Risk_Score >= 0.4852105);
+Risk_Grp = (Risk_Score >= 0.4236493);
 
 run;
 
@@ -2352,7 +2355,7 @@ run;
 *   signature score.
 ******************************************************************************/
 
-/*** Supplementary Figure S9 in manuscript ***/
+/*** Supplementary Figure S10 in manuscript ***/
 
 proc lifetest data=TCGAmRNA272 timelist=36;
 time PFStime*PFStatus(0);
@@ -2413,183 +2416,7 @@ keylegend /
 title;
 run;
 
+ 
 /******************************************************************************
-* PART VI: Cross-Platform Evaluation of Individual Biomarkers Associated
-*          with Progression-Free Survival
-* Purpose:
-*   Evaluate whether the individual biomarkers comprising the final
-*   proteomic signature demonstrate consistent associations with
-*   progression-free survival across proteomic and mRNA expression
-*   platforms.
-******************************************************************************/
-
-/******************************************************************************
-* Step 1: ENDOSEQ Proteomic Cohort (N=347)
-* Purpose:
-*   Combine the training, testing, and external validation cohorts to
-*   evaluate the prognostic association of each individual proteomic
-*   biomarker in the full ENDOSEQ dataset.
-******************************************************************************/
-
-data ENDOSEQ347;
-set train_score test_score ev_score;
-run;
-
-
-/******************************************************************************
-* Standardize Proteomic Biomarker Expression
-******************************************************************************/
-
-proc stdize data=ENDOSEQ347
-            out=Endoseq16
-            method=std;
-var
-    O75582  P08237  P36952  P43490
-    Q05519  Q13813  Q5VV41  Q8N4A0
-    Q8TD43  Q92552  Q96B70  Q9GZT6
-    Q9GZZ8  Q9UIC8  Q9UJY5  Q9UKL0
-;
-run;
-
-%let biomarkers=
-    O75582  P08237  P36952  P43490
-    Q05519  Q13813  Q5VV41  Q8N4A0
-    Q8TD43  Q92552  Q96B70  Q9GZT6
-    Q9GZZ8  Q9UIC8  Q9UJY5  Q9UKL0
-;
-
-
-/******************************************************************************
-* Macro: Univariate Cox Regression Analysis
-* Purpose:
-*   Fit separate Cox proportional hazards models for each biomarker
-*   and extract hazard ratios, confidence intervals, and p-values.
-* Output:
-*   Summary table containing hazard ratios and 95% confidence intervals
-*   for all biomarkers.
-******************************************************************************/
-
-%macro cox_ana(data=, out=results);
-
-%let n=%sysfunc(countw(&biomarkers));
-%do i=1 %to &n;
-    %let var=%scan(&biomarkers,&i);
-    ods select none;
-    ods output ParameterEstimates=result&i;
-    proc phreg data=&data;
-        model PFStime*PFStatus(0)=&var / ties=efron rl;
-    run;
-
-    ods select all;
-    data result&i;
-        length Biomarker $20
-               HR_CI $25;
-
-        set result&i;
-        Biomarker="&var";
-        HR_CI=cat(
-            put(HazardRatio,5.2),
-            " (",
-            put(HRLowerCL,5.2),
-            " - ",
-            put(HRUpperCL,5.2),
-            ")"
-        );
-
-        keep Biomarker
-             HazardRatio
-             HRLowerCL
-             HRUpperCL
-             ProbChiSq
-             HR_CI;
-    run;
-%end;
-
-data &out;
-    set
-    %do i=1 %to &n;
-        result&i
-    %end;
-    ;
-
-run;
-
-proc sort data=&out;
-    by HazardRatio ProbChiSq;
-run;
-
-%mend;
-
-
-/******************************************************************************
-* Evaluate Individual Proteomic Biomarkers
-******************************************************************************/
-
-%cox_ana(
-    data=Endoseq16,
-    out=ENDOSEQ_results
-);
-
-
-/******************************************************************************
-* Display Results for Individual Proteomic Biomarkers
-******************************************************************************/
-
-proc print data=ENDOSEQ_results noobs;
-run;
-
-
-/******************************************************************************
-* Step 2: TCGA mRNA Cohort (N=272)
-* Purpose:
-*   Evaluate the prognostic association of the corresponding mRNA
-*   transcripts representing the 16 signature biomarkers.
-* Note:
-*   This analysis is exploratory and intended to assess cross-platform
-*   consistency of biomarker effects.
-******************************************************************************/
-
-/******************************************************************************
-* Standardize mRNA Expression Values
-******************************************************************************/
-
-proc stdize data=TCGAmRNA272
-            out=TCGA16
-            method=std;
-var
-    RPS6KA5 PFKM     SERPINB5 NAMPT
-    SRSF11  SPTAN1   ARHGEF16 GALNT4
-    TRPM4   MRPS27   LENG9    CCDC90B
-    LACRT   LCMT1    GGA1     RCOR1
-;
-run;
-
-%let biomarkers=
-    RPS6KA5 PFKM     SERPINB5 NAMPT
-    SRSF11  SPTAN1   ARHGEF16 GALNT4
-    TRPM4   MRPS27   LENG9    CCDC90B
-    LACRT   LCMT1    GGA1     RCOR1
-;
-
-
-/******************************************************************************
-* Evaluate Individual mRNA Biomarkers
-******************************************************************************/
-
-%cox_ana(
-    data=TCGA16,
-    out=TCGA_results
-);
-
-
-/******************************************************************************
-* Display Results for Individual mRNA Biomarkers
-******************************************************************************/
-
-proc print data=TCGA_results noobs;
-run;
-
-
-/******************************************************************************
-* END OF PROTECT 1.0 ANALYSIS
+* END OF PROTEOMIC RISK SCORE ANALYSIS
 ******************************************************************************/

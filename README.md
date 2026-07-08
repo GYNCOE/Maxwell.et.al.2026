@@ -6,7 +6,7 @@ Code has been organized into folders by language supporting clinical data analys
 
 ## SAS
 
-Find code supporting analysis of clinical data for the n274 cohort and development of the PROTECT 1.0 signature.
+Find code supporting analysis of clinical data for the n274 cohort and development of the Proteomic Risk Score signature for disease progression.
 
 ## R
 
