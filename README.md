@@ -1,6 +1,6 @@
-# Maxwell.et.al.2025
+# Maxwell.et.al.2026
 
-Code supporting the manuscript: Proteomic Programs Define Lethal Risk and Nominate Therapeutic Opportunities in High-Risk Endometrial Cancer, Maxwell et al, 2026.
+Code supporting the manuscript: Proteogenomic profiling defines progression-associated biology in high-risk endometrial cancer, Maxwell et al, 2026.
 
 Code has been organized into folders by language supporting clinical data analysis (SAS) and variant/expression based proteogenomic analysis (R)
 
