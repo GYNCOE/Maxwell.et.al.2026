@@ -1,7 +1,9 @@
 # Maxwell.et.al.2026
 
 Code supporting the manuscript: Proteogenomic profiling defines progression-associated biology in high-risk endometrial cancer, Maxwell et al, 2026.
-
+```
+Maxwell, G.L., Bateman, N.W., Darcy, K.M. et al. Proteogenomic profiling defines progression-associated biology in high-risk endometrial cancer. npj Precis. Onc. 10, 494 (2026). https://doi.org/10.1038/s41698-026-01683-9
+```
 Code has been organized into folders by language supporting clinical data analysis (SAS) and variant/expression based proteogenomic analysis (R)
 
 ## SAS
